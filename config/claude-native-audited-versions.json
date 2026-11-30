@@ -3383,7 +3383,7 @@
       "entry_format": "esm-chunked",
       "tarball_integrity": "sha512-BlHNEtK38KBPWU31F4lUSS9sHclCyfWbThT1CErvxxH8+XcljYLZlQwdyXBkTD62rw1TgfE1u1a+quMWS0NSJg==",
       "tarball_sha256": "171a15f1192f411094f606a6602d11617e20d69984733ded2a79e85d9f5cc236",
-      "status": "offset_discovered",
+      "status": "termux_verified",
       "num_modules": 3914,
       "byte_count": 235806703,
       "cycle_hoists": [
