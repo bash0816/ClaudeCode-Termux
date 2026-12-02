@@ -3405,6 +3405,35 @@
           "expectedOccurrences": 1
         }
       ]
+    },
+    "2.1.334": {
+      "wrapper_spec": "@anthropic-ai/claude-code@2.1.334",
+      "native_spec": "@anthropic-ai/claude-code-linux-arm64@2.1.334",
+      "entry_format": "esm-chunked",
+      "tarball_integrity": "sha512-usyLSi9ubwuQgJJTG6yJ0jJZ4V6eGT/13gBTf+eSch45BN6FuF/WbFxr4ZKlT6YWFOctwAm7YApglGWXHuIheQ==",
+      "tarball_sha256": "578fea6fba47c09d3ad563a7347d11855c3b9f7c6f89c487267b554f4696db54",
+      "status": "offset_discovered",
+      "num_modules": 4139,
+      "byte_count": 245663995,
+      "cycle_hoists": [
+        {
+          "file": "chunk-mvky5mq4.js",
+          "targetModule": "chunk-ej65y367.js",
+          "expectedOccurrences": 1,
+          "assertProperties": []
+        }
+      ],
+      "cycle_hoists_skipped_assets": [
+        "chart.umd.min.js",
+        "hljsBundle.generated.min.js",
+        "mermaid.min.js"
+      ],
+      "hooks_standalone_patches": [
+        {
+          "file": "chunk-n12mv7w9.js",
+          "expectedOccurrences": 1
+        }
+      ]
     }
   }
 }
