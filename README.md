@@ -45,7 +45,7 @@ Existing users on older installs should keep using `claude update` to migrate on
 Latest audited version / 最新監査済み版:
 
 ```sh
-npm install -g @bash0816/claude-code@2.1.333
+npm install -g @bash0816/claude-code@2.1.335
 ```
 
 ## Update / 更新
@@ -88,8 +88,9 @@ Only versions registered in the audited metadata can run.
 <!-- SUPPORTED_VERSIONS_TABLE_START -->
 | Version | Status |
 |---------|--------|
-| `2.1.333` | ✅ **Recommended / 推奨** — latest |
-| `2.1.332` | ✅ rollback version |
+| `2.1.335` | ✅ **Recommended / 推奨** — latest |
+| `2.1.333` | ✅ rollback version |
+| `2.1.332` | ✅ stable — `@stable` dist-tag |
 <!-- SUPPORTED_VERSIONS_TABLE_END -->
 
 ### Fable 5 Model Fix / Fable 5 モデル選択肢修正
@@ -164,7 +165,7 @@ Example:
 例:
 
 ```text
-2.1.333 (Claude Code)
+2.1.335 (Claude Code)
 ```
 
 ## Do Not Use / 非推奨
