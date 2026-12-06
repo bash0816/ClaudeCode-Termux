@@ -101,10 +101,10 @@ Only versions registered in the audited metadata can run.
 
 <!-- UPSTREAM_VERSION_START -->
 Official upstream (`@anthropic-ai/claude-code`): latest `2.1.335` / stable `2.1.332`
-This repo's latest audited release (release manifest): `2.1.333`
+This repo's latest audited release (release manifest): `2.1.335`
 
 公式 upstream (`@anthropic-ai/claude-code`): latest `2.1.335` / stable `2.1.332`
-この repo の latest audited release (release manifest 基準): `2.1.333`
+この repo の latest audited release (release manifest 基準): `2.1.335`
 <!-- UPSTREAM_VERSION_END -->
 
 For the full version history, see [RELEASES.md](RELEASES.md).
