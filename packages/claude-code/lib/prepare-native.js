@@ -16,6 +16,7 @@ const curlConnectTimeout = process.env.CLAUDE_TERMUX_FETCH_CONNECT_TIMEOUT || '2
 const curlMaxTime = process.env.CLAUDE_TERMUX_FETCH_MAX_TIME || '300';
 
 const { validateOffsets, verifyTarball } = require(path.join(packageDir, 'lib', 'native-validators.js'));
+const { resumeDownload } = require(path.join(packageDir, 'lib', 'native-fetch.js'));
 
 if (!item) {
   console.error(`Unsupported audited Claude Code version: ${version}`);
@@ -36,7 +37,7 @@ fs.mkdirSync(versionDir, { recursive: true });
 const packDir = fs.mkdtempSync(path.join(os.tmpdir(), `claude-code-${version}-`));
 
 try {
-  const tgzPath = fetchNativeTarball(item.native_spec, packDir);
+  const tgzPath = fetchNativeTarball(item.native_spec, item, version, packDir);
   verifyTarball(tgzPath, item, version);
 
   const extractDir = path.join(packDir, 'native');
@@ -69,8 +70,10 @@ function runCapture(command, args) {
   return result.stdout.trim();
 }
 
-function fetchNativeTarball(spec, packDir) {
+function fetchNativeTarball(spec, item, version, packDir) {
   const directTarball = path.join(packDir, 'native-package.tgz');
+  const hashed = Boolean(item.tarball_sha256 || item.tarball_integrity);
+  let progressNote = '';
 
   try {
     const tarballUrl = runCapture('npm', ['view', spec, 'dist.tarball', '--json']).replace(/^"|"$/g, '');
@@ -80,21 +83,29 @@ function fetchNativeTarball(spec, packDir) {
     if (!/^https:\/\//.test(tarballUrl)) {
       throw new Error(`Unexpected tarball URL scheme for ${spec}`);
     }
-    run('curl', [
-      '--fail',
-      '--location',
-      '--retry', String(curlRetries),
-      '--connect-timeout', String(curlConnectTimeout),
-      '--max-time', String(curlMaxTime),
-      '--output', directTarball,
-      '--',
-      tarballUrl,
-    ]);
+    if (hashed) {
+      const result = resumeDownload({ url: tarballUrl, dest: directTarball, audited: item, version });
+      if (!result.ok) {
+        progressNote = ' (no progress is shown)';
+        throw new Error(`resumable download failed: ${result.reason}`);
+      }
+    } else {
+      run('curl', [
+        '--fail',
+        '--location',
+        '--retry', String(curlRetries),
+        '--connect-timeout', String(curlConnectTimeout),
+        '--max-time', String(curlMaxTime),
+        '--output', directTarball,
+        '--',
+        tarballUrl,
+      ]);
+    }
     if (fs.existsSync(directTarball)) {
       return directTarball;
     }
   } catch (error) {
-    console.error(`Direct tarball fetch failed for ${spec}; falling back to npm pack.`);
+    console.error(`Direct tarball fetch failed for ${spec}; falling back to npm pack${progressNote}.`);
     console.error(error && error.message ? error.message : String(error));
     fs.rmSync(directTarball, { force: true });
   }

@@ -60,6 +60,8 @@ Normal launch also checks the same manifest with a short timeout and prints a no
 
 ## Known Issues / 既知の問題
 
+The first native binary download resumes from where it stopped within the same launch if it is interrupted. `CLAUDE_TERMUX_FETCH_RETRIES` sets the consecutive attempt limit that receives no new bytes (0 means one attempt only). On a very slow connection, the download can take up to about 110 minutes before it switches to an npm-based fetch.
+
 Background sessions (`/background`, `claude agents`, the on-demand daemon) do not work on this
 Termux wrapper: the Bun `Terminal` (PTY) API is not implemented by the compatibility shim. Since
 `2.1.223-1`, this feature is disabled by default (`CLAUDE_CODE_DISABLE_AGENT_VIEW=1`) because

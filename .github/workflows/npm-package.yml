@@ -81,6 +81,7 @@ jobs:
           sh -n bin/claude
           sh -n lib/termux-run-claude-native.sh
           node --check lib/prepare-native.js
+          node --check lib/native-fetch.js
           node --check lib/check-updates.js
           node --check lib/postinstall.js
           node --check lib/preinstall.js
@@ -96,6 +97,8 @@ jobs:
           node --test lib/termux-run-claude-native.test.js
           node --test lib/bunfs-esm-loader.test.js
           node --test lib/native-validators.test.js
+          node --test lib/native-fetch.test.js
+          node --test lib/prepare-native.integration.test.js
 
       - name: Verify audited metadata
         run: |
