@@ -40,8 +40,6 @@ Latest audited version / 最新監査済み版:
 npm install -g @bash0816/claude-code@2.1.335
 ```
 
-The first native binary download resumes from where it stopped within the same launch if it is interrupted. `CLAUDE_TERMUX_FETCH_RETRIES` sets the consecutive attempt limit that receives no new bytes (0 means one attempt only). On a very slow connection, the download can take up to about 110 minutes before it switches to an npm-based fetch.
-
 ## Update / 更新
 
 ```sh
@@ -61,6 +59,8 @@ Normal launch also checks the same manifest with a short timeout and prints a no
 通常起動時も、同じ manifest を短い timeout で確認し、新しい監査済み version があれば通知します。
 
 ## Known Issues / 既知の問題
+
+The first native binary download resumes from where it stopped within the same launch if it is interrupted. `CLAUDE_TERMUX_FETCH_RETRIES` sets the consecutive attempt limit that receives no new bytes (0 means one attempt only). On a very slow connection, the download can take up to about 110 minutes before it switches to an npm-based fetch.
 
 Background sessions (`/background`, `claude agents`, the on-demand daemon) do not work on this
 Termux wrapper: the Bun `Terminal` (PTY) API is not implemented by the compatibility shim. Since
