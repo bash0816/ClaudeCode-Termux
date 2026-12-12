@@ -3507,6 +3507,22 @@
         "hljsBundle.generated.min.js"
       ],
       "hooks_standalone_patches": []
+    },
+    "2.1.346": {
+      "wrapper_spec": "@anthropic-ai/claude-code@2.1.346",
+      "native_spec": "@anthropic-ai/claude-code-linux-arm64@2.1.346",
+      "entry_format": "esm-chunked",
+      "tarball_integrity": "sha512-iQs5/P0ZcPgI3pkT8wN3m1eQFGrIO9YotOAGJic7Zsx5YNJzMxi2oBroNsj1SJgcY7f2nyQeDj5T/qaYw+lYcA==",
+      "tarball_sha256": "0cb3958f0d874cf075b17cad85ce272b6dae5b8c6a94035b86c7e3c3a69bbe62",
+      "status": "offset_discovered",
+      "num_modules": 159,
+      "byte_count": 247432050,
+      "cycle_hoists": [],
+      "cycle_hoists_skipped_assets": [
+        "chart.umd.min.js",
+        "hljsBundle.generated.min.js"
+      ],
+      "hooks_standalone_patches": []
     }
   }
 }
