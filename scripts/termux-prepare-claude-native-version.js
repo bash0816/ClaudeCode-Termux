@@ -495,6 +495,11 @@ function discoverOffsets(binary, packDir, deps = {}) {
   if (nativeClass && nativeClass.format === 'native-elf') {
     return { binary, binary_size: binarySize, entry_format: 'native-elf', binary_sha256: sha256FileSync(binary), interp_path: NATIVE_ELF_INTERP_PATH };
   }
+  if (!nativeClass || nativeClass.format !== 'esm-chunked') {
+    const legacy = discoverLegacy(fs.readFileSync(binary));
+    if (legacy) return { binary, binary_size: binarySize, ...legacy };
+    throw new Error(`unsupported native format (${nativeClass && nativeClass.reason}): legacy-cjs marker not found`);
+  }
   let esmChunkedError;
   try {
     const esmChunked = discoverEsm(binary, packDir);

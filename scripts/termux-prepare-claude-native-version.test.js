@@ -214,24 +214,24 @@ test('discoverHooksStandalonePatches: parse and acorn version failures', () => {
   withHooksFixture({ 'chunk-ok.js': 'export const x=1;' }, (dir) => assert.throws(() => discoverHooksStandalonePatches(dir, { acornVersionOverride: '9.9.9' }), /acorn version mismatch/));
 });
 test('discoverOffsets: non-ESM falls through, audit errors do not', () => withHooksFixture({ bin: 'x' }, (dir) => {
-  const bin=path.join(dir,'bin'); const legacy=discoverOffsets(bin,dir,{discoverEsmChunkedOffsets:()=>{throw new NotEsmChunkedError('not esm');},discoverLegacyCjsOffsets:()=>({entry_format:'legacy-cjs'})}); assert.equal(legacy.entry_format,'legacy-cjs');
-  let called=false; assert.throws(()=>discoverOffsets(bin,dir,{discoverEsmChunkedOffsets:()=>{throw new Error('audit failed');},discoverLegacyCjsOffsets:()=>{called=true;return null;}}),/audit failed/); assert.equal(called,false);
+  const bin=path.join(dir,'bin'); const legacy=discoverOffsets(bin,dir,{classifyNativeFormat:()=>({format:'esm-chunked'}),discoverEsmChunkedOffsets:()=>{throw new NotEsmChunkedError('not esm');},discoverLegacyCjsOffsets:()=>({entry_format:'legacy-cjs'})}); assert.equal(legacy.entry_format,'legacy-cjs');
+  let called=false; assert.throws(()=>discoverOffsets(bin,dir,{classifyNativeFormat:()=>({format:'esm-chunked'}),discoverEsmChunkedOffsets:()=>{throw new Error('audit failed');},discoverLegacyCjsOffsets:()=>{called=true;return null;}}),/audit failed/); assert.equal(called,false);
 }));
 test('discoverOffsets: malformed graph with trailer rejects without legacy detection', () => withHooksFixture({ bin: Buffer.concat([Buffer.from('malformed graph'), TRAILER]) }, (dir) => {
   const bin = path.join(dir, 'bin');
   let called = 0;
-  assert.throws(() => discoverOffsets(bin, dir, { discoverLegacyCjsOffsets: () => { called += 1; return { entry_format: 'legacy-cjs' }; } }), /invalid trailer position/);
+  assert.throws(() => discoverOffsets(bin, dir, { classifyNativeFormat: () => ({ format: 'esm-chunked' }), discoverLegacyCjsOffsets: () => { called += 1; return { entry_format: 'legacy-cjs' }; } }), /invalid trailer position/);
   assert.equal(called, 0);
 }));
 test('discoverOffsets: binary without trailer falls through to legacy detection', () => withHooksFixture({ bin: Buffer.from('no standalone module graph trailer') }, (dir) => {
   const bin = path.join(dir, 'bin');
   let called = 0;
-  const result = discoverOffsets(bin, dir, { discoverLegacyCjsOffsets: () => { called += 1; return { entry_format: 'legacy-cjs' }; } });
+  const result = discoverOffsets(bin, dir, { classifyNativeFormat: () => ({ format: 'unknown', reason: 'test' }), discoverLegacyCjsOffsets: () => { called += 1; return { entry_format: 'legacy-cjs' }; } });
   assert.equal(result.entry_format, 'legacy-cjs');
   assert.equal(called, 1);
 }));
-test('discoverOffsets: cycle analysis failure does not call legacy detector', () => withHooksFixture({ bin: 'x' }, (dir) => { let called=false; assert.throws(() => discoverOffsets(path.join(dir,'bin'),dir,{discoverEsmChunkedOffsets:()=>{throw new Error('cycle failed');},discoverLegacyCjsOffsets:()=>{called=true;return null;}}),/cycle failed/); assert.equal(called,false); }));
-test('discoverOffsets: non-ESM/non-legacy preserves error wording', () => withHooksFixture({ bin: 'x' }, (dir) => assert.throws(() => discoverOffsets(path.join(dir,'bin'),dir,{discoverEsmChunkedOffsets:()=>{throw new NotEsmChunkedError('not esm');},discoverLegacyCjsOffsets:()=>null}), /failed to find embedded JS start marker.*legacy-cjs marker also not found/)));
+test('discoverOffsets: cycle analysis failure does not call legacy detector', () => withHooksFixture({ bin: 'x' }, (dir) => { let called=false; assert.throws(() => discoverOffsets(path.join(dir,'bin'),dir,{classifyNativeFormat:()=>({format:'esm-chunked'}),discoverEsmChunkedOffsets:()=>{throw new Error('cycle failed');},discoverLegacyCjsOffsets:()=>{called=true;return null;}}),/cycle failed/); assert.equal(called,false); }));
+test('discoverOffsets: non-ESM/non-legacy preserves error wording', () => withHooksFixture({ bin: 'x' }, (dir) => assert.throws(() => discoverOffsets(path.join(dir,'bin'),dir,{classifyNativeFormat:()=>({format:'esm-chunked'}),discoverEsmChunkedOffsets:()=>{throw new NotEsmChunkedError('not esm');},discoverLegacyCjsOffsets:()=>null}), /failed to find embedded JS start marker.*legacy-cjs marker also not found/)));
 test('main: discovery/fetch failure never logs offsets', () => { const logs=[]; assert.throws(()=>main({resolveVersion:()=> 'test',fetchNativeTarball:()=>{throw new Error('fetch stop');},log:(v)=>logs.push(v)}),/fetch stop/); assert.deepEqual(logs,[]); });
 test('main: discoverOffsets failure never logs offsets', () => { const logs=[]; assert.throws(()=>main({resolveVersion:()=> 'test',fetchNativeTarball:(spec,packDir)=>{const tgz=path.join(packDir,'x.tgz');fs.writeFileSync(tgz,'tgz');return {tgzPath:tgz,tarballIntegrity:'x'};},run:(cmd,args)=>{fs.mkdirSync(path.join(args[3],'package','app','node_modules','@anthropic-ai','claude-code-linux-arm64'),{recursive:true});fs.writeFileSync(path.join(args[3],'package','app','node_modules','@anthropic-ai','claude-code-linux-arm64','claude'),'x');},discoverOffsets:()=>{throw new Error('discover failed');},log:(v)=>logs.push(v)}),/discover failed/); assert.deepEqual(logs,[]); });
 test('main: successful result retains hooks_standalone_patches', () => {
@@ -294,20 +294,20 @@ test('discoverOffsets: native-elf classification returns native metadata without
   }
 });
 
-test('discoverOffsets: unknown classification falls through to the esm path', () => {
+test('discoverOffsets: unknown classification skips the esm path and goes to legacy detection', () => {
   const dir = makeTempDir('unknown-fmt-test-');
   try {
     const bin = writeSmallFile(dir, 'claude', Buffer.from('plain'));
     const esmSpy = spyFn(() => ({ entry_format: 'esm-chunked', num_modules: 1, byte_count: 5, cycle_hoists: [], cycle_hoists_skipped_assets: [], hooks_standalone_patches: [] }));
-    const legacySpy = spyFn(() => null);
+    const legacySpy = spyFn(() => ({ entry_format: 'legacy-cjs' }));
     const result = discoverOffsetsForNative(bin, dir, {
       classifyNativeFormat: () => ({ format: 'unknown' }),
       discoverEsmChunkedOffsets: esmSpy,
       discoverLegacyCjsOffsets: legacySpy,
     });
-    assert.equal(esmSpy.calls, 1);
-    assert.equal(result.entry_format, 'esm-chunked');
-    assert.equal(legacySpy.calls, 0);
+    assert.equal(esmSpy.calls, 0);
+    assert.equal(result.entry_format, 'legacy-cjs');
+    assert.equal(legacySpy.calls, 1);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -343,7 +343,7 @@ test('discoverEsmChunkedOffsets: contLen 0 entry throws a non-NotEsmChunked erro
     let caught;
     try {
       discoverOffsetsForNative(bin, dir, {
-        classifyNativeFormat: () => ({ format: 'unknown' }),
+        classifyNativeFormat: () => ({ format: 'esm-chunked' }),
         discoverLegacyCjsOffsets: legacySpy,
       });
     } catch (error) {
@@ -377,6 +377,65 @@ test('sha256FileSync: small file and sparse 3 MiB file match full-read digests',
       sha256FileSync(sparse),
       crypto.createHash('sha256').update(fs.readFileSync(sparse)).digest('hex'),
     );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('discoverOffsets (e): legacy-cjs classification skips the esm path', () => {
+  const dir = makeTempDir('legacy-fmt-test-');
+  try {
+    const bin = writeSmallFile(dir, 'claude', Buffer.from('plain'));
+    const esmSpy = spyFn(() => ({ entry_format: 'esm-chunked', num_modules: 1, byte_count: 5, cycle_hoists: [], cycle_hoists_skipped_assets: [], hooks_standalone_patches: [] }));
+    const legacySpy = spyFn(() => ({ entry_format: 'legacy-cjs' }));
+    const result = discoverOffsetsForNative(bin, dir, {
+      classifyNativeFormat: () => ({ format: 'legacy-cjs', reason: 'test' }),
+      discoverEsmChunkedOffsets: esmSpy,
+      discoverLegacyCjsOffsets: legacySpy,
+    });
+    assert.equal(esmSpy.calls, 0);
+    assert.equal(legacySpy.calls, 1);
+    assert.equal(result.entry_format, 'legacy-cjs');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('discoverOffsets (f): unknown classification without a legacy marker throws the unsupported-format error', () => {
+  const dir = makeTempDir('unknown-nomarker-test-');
+  try {
+    const bin = writeSmallFile(dir, 'claude', Buffer.from('plain'));
+    const esmSpy = spyFn(() => ({ entry_format: 'esm-chunked', num_modules: 1, byte_count: 5, cycle_hoists: [], cycle_hoists_skipped_assets: [], hooks_standalone_patches: [] }));
+    const legacySpy = spyFn(() => null);
+    assert.throws(
+      () => discoverOffsetsForNative(bin, dir, {
+        classifyNativeFormat: () => ({ format: 'unknown', reason: 'test' }),
+        discoverEsmChunkedOffsets: esmSpy,
+        discoverLegacyCjsOffsets: legacySpy,
+      }),
+      /unsupported native format \(test\): legacy-cjs marker not found/,
+    );
+    assert.equal(esmSpy.calls, 0);
+    assert.equal(legacySpy.calls, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('discoverOffsets (g): undefined classifier result skips the esm path and goes to legacy detection', () => {
+  const dir = makeTempDir('undefined-class-test-');
+  try {
+    const bin = writeSmallFile(dir, 'claude', Buffer.from('plain'));
+    const esmSpy = spyFn(() => ({ entry_format: 'esm-chunked', num_modules: 1, byte_count: 5, cycle_hoists: [], cycle_hoists_skipped_assets: [], hooks_standalone_patches: [] }));
+    const legacySpy = spyFn(() => ({ entry_format: 'legacy-cjs' }));
+    const result = discoverOffsetsForNative(bin, dir, {
+      classifyNativeFormat: () => undefined,
+      discoverEsmChunkedOffsets: esmSpy,
+      discoverLegacyCjsOffsets: legacySpy,
+    });
+    assert.equal(esmSpy.calls, 0);
+    assert.equal(legacySpy.calls, 1);
+    assert.equal(result.entry_format, 'legacy-cjs');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
