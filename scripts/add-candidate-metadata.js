@@ -85,7 +85,12 @@ function assertSameVersionKeys() {
 
 function main() {
   const offsets = loadJson(path.resolve(offsetFile));
-  const entryFormat = offsets.entry_format === 'esm-chunked' ? 'esm-chunked' : 'legacy-cjs';
+  const knownFormats = ['legacy-cjs', 'esm-chunked', 'native-elf'];
+  const rawFormat = offsets.entry_format;
+  if (rawFormat !== undefined && rawFormat !== null && rawFormat !== '' && !knownFormats.includes(rawFormat)) {
+    throw new Error(`add-candidate-metadata: unsupported entry_format in offsets: ${rawFormat}`);
+  }
+  const entryFormat = rawFormat === 'esm-chunked' ? 'esm-chunked' : rawFormat === 'native-elf' ? 'native-elf' : 'legacy-cjs';
 
   const versionEntry = {
     wrapper_spec: `@anthropic-ai/claude-code@${version}`,
@@ -117,6 +122,19 @@ function main() {
     }
     validateHooksStandalonePatches(offsets.hooks_standalone_patches);
     versionEntry.hooks_standalone_patches = offsets.hooks_standalone_patches;
+  } else if (entryFormat === 'native-elf') {
+    if (typeof offsets.binary_sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(offsets.binary_sha256)) {
+      throw new Error('add-candidate-metadata: native-elf offsets missing or invalid binary_sha256');
+    }
+    if (!(Number.isInteger(offsets.binary_size) && offsets.binary_size > 0)) {
+      throw new Error('add-candidate-metadata: native-elf offsets missing or invalid binary_size');
+    }
+    if (typeof offsets.interp_path !== 'string' || !offsets.interp_path.startsWith('/')) {
+      throw new Error('add-candidate-metadata: native-elf offsets missing or invalid interp_path');
+    }
+    versionEntry.binary_sha256 = offsets.binary_sha256;
+    versionEntry.binary_size = offsets.binary_size;
+    versionEntry.interp_path = offsets.interp_path;
   } else {
     if (!(offsets.entry_js_offset > 0) || !(offsets.entry_end_offset > offsets.entry_js_offset)) {
       throw new Error('legacy-cjs offsets missing entry_js_offset/entry_end_offset');
