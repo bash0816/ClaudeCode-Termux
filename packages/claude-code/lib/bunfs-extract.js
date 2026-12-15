@@ -8,6 +8,7 @@ const OFFSETS_STRUCT_SIZE = 32;
 const MODULE_TABLE_ENTRY_SIZE = 52;
 const MAX_MODULE_TABLE_BYTES = 64 * 1024 * 1024;
 const MAX_MODULE_NAME_BYTES = 4096;
+const MAX_MODULE_ROWS = 65536;
 const MAX_ENTRY_PREFIX_BYTES = 1024 * 1024;
 const SCAN_CHUNK_SIZE = 1024 * 1024;
 const NAPI_LOADER = 10;
@@ -78,6 +79,9 @@ function discoverModuleGraph(sourceBin) {
     if (modulesLength > MAX_MODULE_TABLE_BYTES) {
       throw new Error(`bunfs-extract: module table too large: ${modulesLength} bytes`);
     }
+    if (numModules > MAX_MODULE_ROWS) {
+      throw new Error(`bunfs-extract: too many modules: ${numModules}`);
+    }
 
     const modTableBuf = readRange(fd, dataStart + modulesOffset, modulesLength);
 
@@ -85,7 +89,12 @@ function discoverModuleGraph(sourceBin) {
     const seenNames = new Set();
     let entryName = null;
     let entryModule = null;
+    let rowCount = 0;
     for (let i = 0; i < numModules; i += 1) {
+      rowCount += 1;
+      if (rowCount > MAX_MODULE_ROWS) {
+        throw new Error(`bunfs-extract: too many modules: ${rowCount}`);
+      }
       const base = i * MODULE_TABLE_ENTRY_SIZE;
       const nameOff = modTableBuf.readUInt32LE(base);
       const nameLen = modTableBuf.readUInt32LE(base + 4);

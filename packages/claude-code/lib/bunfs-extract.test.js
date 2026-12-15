@@ -373,3 +373,39 @@ test('discoverModuleGraph rejects a module name longer than the cap without allo
     fs.rmSync(file, { force: true });
   }
 });
+
+test('discoverModuleGraph rejects a module table with more rows than the cap before reading it', () => {
+  const MODULE_TABLE_ENTRY_SIZE = 52;
+  const MAX_MODULE_ROWS = 65536;
+  const offsetsStructSize = 32;
+  const numRows = MAX_MODULE_ROWS + 1;
+  const modulesLength = numRows * MODULE_TABLE_ENTRY_SIZE; // about 3.4 MiB, within the 64 MiB table cap
+  assert.ok(modulesLength <= 64 * 1024 * 1024);
+  const byteCount = modulesLength; // sparse data region covering the declared table
+  const totalSize = byteCount + offsetsStructSize + TRAILER.length;
+
+  const file = writeTempBinary(Buffer.alloc(0));
+  try {
+    // Sparse file: the module table region is never written, so a read would allocate it.
+    fs.truncateSync(file, totalSize);
+    const fd = fs.openSync(file, 'r+');
+    try {
+      const offsetsBuf = Buffer.alloc(offsetsStructSize);
+      offsetsBuf.writeBigUInt64LE(BigInt(byteCount), 0);
+      offsetsBuf.writeUInt32LE(0, 8); // modulesOffset
+      offsetsBuf.writeUInt32LE(modulesLength, 12);
+      offsetsBuf.writeUInt32LE(0, 16); // entryPointId
+      fs.writeSync(fd, offsetsBuf, 0, offsetsStructSize, byteCount);
+      fs.writeSync(fd, TRAILER, 0, TRAILER.length, byteCount + offsetsStructSize);
+    } finally {
+      fs.closeSync(fd);
+    }
+
+    const rssBefore = process.memoryUsage().rss;
+    assert.throws(() => discoverModuleGraph(file), /too many modules/);
+    const rssGrowth = process.memoryUsage().rss - rssBefore;
+    assert.ok(rssGrowth < 32 * 1024 * 1024, `RSS grew by ${rssGrowth} bytes`);
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+});
