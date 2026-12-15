@@ -246,3 +246,138 @@ test('discoverHooksStandalonePatches: real 278 evidence fixture, when present', 
   }
   const dir=makeTempDir('hooks-evidence-'); try { for (const n of chunkNames) fs.copyFileSync(path.join(evidenceDir,'278_chunk-'+n+'.js'),path.join(dir,'chunk-'+n+'.js')); assert.deepEqual(discoverHooksStandalonePatches(dir),[{file:'chunk-7nckpqfv.js',expectedOccurrences:1}]); } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 });
+
+// --- native format detection (discoverOffsets / sha256FileSync) ---
+
+const crypto = require('crypto');
+const { discoverOffsets: discoverOffsetsForNative, sha256FileSync } = require('./termux-prepare-claude-native-version.js');
+const bunfsExtract = require('../packages/claude-code/lib/bunfs-extract.js');
+
+function writeSmallFile(dir, name, data) {
+  const file = path.join(dir, name);
+  fs.writeFileSync(file, data);
+  return file;
+}
+
+function spyFn(impl) {
+  const spy = (...args) => {
+    spy.calls += 1;
+    return impl(...args);
+  };
+  spy.calls = 0;
+  return spy;
+}
+
+test('discoverOffsets: native-elf classification returns native metadata without offsets', () => {
+  const dir = makeTempDir('native-elf-test-');
+  try {
+    const bin = writeSmallFile(dir, 'claude', Buffer.from('\x7fELF-fake-native-binary'));
+    const esmSpy = spyFn(() => { throw new Error('esm must not be called'); });
+    const legacySpy = spyFn(() => { throw new Error('legacy must not be called'); });
+    const result = discoverOffsetsForNative(bin, dir, {
+      classifyNativeFormat: () => ({ format: 'native-elf' }),
+      discoverEsmChunkedOffsets: esmSpy,
+      discoverLegacyCjsOffsets: legacySpy,
+    });
+    assert.equal(result.entry_format, 'native-elf');
+    assert.equal(result.binary_sha256, crypto.createHash('sha256').update(fs.readFileSync(bin)).digest('hex'));
+    assert.equal(result.interp_path, '/data/data/com.termux/files/usr/glibc/lib/ld-linux-aarch64.so.1');
+    assert.equal(result.binary_size, fs.statSync(bin).size);
+    assert.equal(result.binary, bin);
+    for (const key of ['entry_js_offset', 'entry_js_len', 'entry_js_size', 'num_modules', 'byte_count']) {
+      assert.equal(Object.prototype.hasOwnProperty.call(result, key), false, `unexpected key ${key}`);
+    }
+    assert.equal(esmSpy.calls, 0);
+    assert.equal(legacySpy.calls, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('discoverOffsets: unknown classification falls through to the esm path', () => {
+  const dir = makeTempDir('unknown-fmt-test-');
+  try {
+    const bin = writeSmallFile(dir, 'claude', Buffer.from('plain'));
+    const esmSpy = spyFn(() => ({ entry_format: 'esm-chunked', num_modules: 1, byte_count: 5, cycle_hoists: [], cycle_hoists_skipped_assets: [], hooks_standalone_patches: [] }));
+    const legacySpy = spyFn(() => null);
+    const result = discoverOffsetsForNative(bin, dir, {
+      classifyNativeFormat: () => ({ format: 'unknown' }),
+      discoverEsmChunkedOffsets: esmSpy,
+      discoverLegacyCjsOffsets: legacySpy,
+    });
+    assert.equal(esmSpy.calls, 1);
+    assert.equal(result.entry_format, 'esm-chunked');
+    assert.equal(legacySpy.calls, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('discoverOffsets: classifier throw is rethrown with a classifier error prefix', () => {
+  const dir = makeTempDir('classifier-throw-test-');
+  try {
+    const bin = writeSmallFile(dir, 'claude', Buffer.from('plain'));
+    const esmSpy = spyFn(() => { throw new Error('esm must not be called'); });
+    assert.throws(
+      () => discoverOffsetsForNative(bin, dir, {
+        classifyNativeFormat: () => { throw new Error('boom'); },
+        discoverEsmChunkedOffsets: esmSpy,
+        discoverLegacyCjsOffsets: () => null,
+      }),
+      (error) => error.message.startsWith('classifier error:') && error.message.includes('boom'),
+    );
+    assert.equal(esmSpy.calls, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('discoverEsmChunkedOffsets: contLen 0 entry throws a non-NotEsmChunked error without legacy fallback', () => {
+  const dir = makeTempDir('contlen-zero-test-');
+  const bin = writeSmallFile(dir, 'claude', Buffer.from('x'));
+  const originalDiscover = bunfsExtract.discoverModuleGraph;
+  const fd = fs.openSync(bin, 'r');
+  try {
+    bunfsExtract.discoverModuleGraph = () => ({ fd, entryModule: { contLen: 0 }, numModules: 1, byteCount: 0 });
+    const legacySpy = spyFn(() => ({ entry_format: 'legacy-cjs' }));
+    let caught;
+    try {
+      discoverOffsetsForNative(bin, dir, {
+        classifyNativeFormat: () => ({ format: 'unknown' }),
+        discoverLegacyCjsOffsets: legacySpy,
+      });
+    } catch (error) {
+      caught = error;
+    }
+    assert.ok(caught instanceof Error);
+    assert.equal(caught instanceof NotEsmChunkedError, false);
+    assert.match(caught.message, /contLen=0/);
+    assert.equal(legacySpy.calls, 0);
+  } finally {
+    bunfsExtract.discoverModuleGraph = originalDiscover;
+    try { fs.closeSync(fd); } catch (_) { /* already closed by discoverEsmChunkedOffsets */ }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('sha256FileSync: small file and sparse 3 MiB file match full-read digests', () => {
+  const dir = makeTempDir('sha256-test-');
+  try {
+    const small = writeSmallFile(dir, 'small.bin', Buffer.from('small payload for sha256\n'));
+    assert.equal(
+      sha256FileSync(small),
+      crypto.createHash('sha256').update(fs.readFileSync(small)).digest('hex'),
+    );
+
+    const sparse = path.join(dir, 'sparse.bin');
+    fs.writeFileSync(sparse, Buffer.alloc(0));
+    fs.truncateSync(sparse, 3 * 1024 * 1024);
+    assert.equal(fs.statSync(sparse).size, 3 * 1024 * 1024);
+    assert.equal(
+      sha256FileSync(sparse),
+      crypto.createHash('sha256').update(fs.readFileSync(sparse)).digest('hex'),
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
