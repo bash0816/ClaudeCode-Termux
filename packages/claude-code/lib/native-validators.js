@@ -143,14 +143,14 @@ async function validateNativeElfFile(binaryPath, pin) {
     throw new Error(`native-elf validation failed: e_machine=${machine}, expected 183 (AArch64)`);
   }
 
-  const classified = classifyNativeFormat(binaryPath);
-  if (classified.format !== 'native-elf') {
-    throw new Error(`native-elf classification failed: format=${classified.format}: ${classified.reason}`);
-  }
-
   const sha256 = await streamSha256(binaryPath);
   if (sha256 !== pin.binary_sha256) {
     throw new Error(`native-elf binary sha256 mismatch: expected ${pin.binary_sha256}, got ${sha256}`);
+  }
+
+  const classified = classifyNativeFormat(binaryPath);
+  if (classified.format !== 'native-elf') {
+    throw new Error(`native-elf classification failed: format=${classified.format}: ${classified.reason}`);
   }
 }
 

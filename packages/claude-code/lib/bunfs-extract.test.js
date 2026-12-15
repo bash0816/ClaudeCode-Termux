@@ -409,3 +409,45 @@ test('discoverModuleGraph rejects a module table with more rows than the cap bef
     fs.rmSync(file, { force: true });
   }
 });
+
+test('discoverModuleGraph rejects module names whose total size exceeds the cap before reading any name', () => {
+  const MODULE_TABLE_ENTRY_SIZE = 52;
+  const offsetsStructSize = 32;
+  const numRows = 2000;
+  const nameLen = 4096;
+  assert.ok(numRows * nameLen > 4 * 1024 * 1024); // about 8 MiB of names, over the 4 MiB total cap
+  const modulesLength = numRows * MODULE_TABLE_ENTRY_SIZE;
+  const byteCount = modulesLength;
+  const totalSize = byteCount + offsetsStructSize + TRAILER.length;
+
+  const modBuf = Buffer.alloc(modulesLength);
+  for (let i = 0; i < numRows; i += 1) {
+    modBuf.writeUInt32LE(nameLen, i * MODULE_TABLE_ENTRY_SIZE + 4);
+  }
+
+  const file = writeTempBinary(Buffer.alloc(0));
+  try {
+    // Sparse file: name bytes are never written, so reading any name would allocate 4096 bytes each.
+    fs.truncateSync(file, totalSize);
+    const fd = fs.openSync(file, 'r+');
+    try {
+      fs.writeSync(fd, modBuf, 0, modulesLength, 0);
+      const offsetsBuf = Buffer.alloc(offsetsStructSize);
+      offsetsBuf.writeBigUInt64LE(BigInt(byteCount), 0);
+      offsetsBuf.writeUInt32LE(0, 8); // modulesOffset
+      offsetsBuf.writeUInt32LE(modulesLength, 12);
+      offsetsBuf.writeUInt32LE(0, 16); // entryPointId
+      fs.writeSync(fd, offsetsBuf, 0, offsetsStructSize, byteCount);
+      fs.writeSync(fd, TRAILER, 0, TRAILER.length, byteCount + offsetsStructSize);
+    } finally {
+      fs.closeSync(fd);
+    }
+
+    const rssBefore = process.memoryUsage().rss;
+    assert.throws(() => discoverModuleGraph(file), /module names too large/);
+    const rssGrowth = process.memoryUsage().rss - rssBefore;
+    assert.ok(rssGrowth < 32 * 1024 * 1024, `RSS grew by ${rssGrowth} bytes`);
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+});

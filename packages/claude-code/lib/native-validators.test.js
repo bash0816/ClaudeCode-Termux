@@ -233,6 +233,16 @@ test('validateNativeElfFile rejects when classification is not native-elf (contL
   );
 });
 
+test('validateNativeElfFile checks the sha256 digest before classifying (classifier-failing content + wrong digest)', async () => {
+  // Content would fail classification (esm-chunked). A wrong digest must surface first,
+  // which proves the digest is verified before classifyNativeFormat runs.
+  await assertNativeElfRejects(
+    buildElfFixture({ content: 'export default 1;' }),
+    { binary_sha256: '0'.repeat(64) },
+    /native-elf binary sha256 mismatch/,
+  );
+});
+
 test('validateNativeElfFile rejects pins with missing keys', async () => {
   const buf = buildElfFixture();
   const file = writeTempBinary(buf);

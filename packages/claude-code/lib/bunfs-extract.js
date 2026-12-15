@@ -9,6 +9,7 @@ const MODULE_TABLE_ENTRY_SIZE = 52;
 const MAX_MODULE_TABLE_BYTES = 64 * 1024 * 1024;
 const MAX_MODULE_NAME_BYTES = 4096;
 const MAX_MODULE_ROWS = 65536;
+const MAX_TOTAL_NAME_BYTES = 4 * 1024 * 1024;
 const MAX_ENTRY_PREFIX_BYTES = 1024 * 1024;
 const SCAN_CHUNK_SIZE = 1024 * 1024;
 const NAPI_LOADER = 10;
@@ -84,6 +85,18 @@ function discoverModuleGraph(sourceBin) {
     }
 
     const modTableBuf = readRange(fd, dataStart + modulesOffset, modulesLength);
+
+    let totalNameBytes = 0;
+    for (let i = 0; i < numModules; i += 1) {
+      const nameLen = modTableBuf.readUInt32LE(i * MODULE_TABLE_ENTRY_SIZE + 4);
+      if (nameLen > MAX_MODULE_NAME_BYTES) {
+        throw new Error(`bunfs-extract: module name too long: ${nameLen} bytes`);
+      }
+      totalNameBytes += nameLen;
+    }
+    if (totalNameBytes > MAX_TOTAL_NAME_BYTES) {
+      throw new Error(`bunfs-extract: module names too large: ${totalNameBytes} bytes`);
+    }
 
     const modules = [];
     const seenNames = new Set();
