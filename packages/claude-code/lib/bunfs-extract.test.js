@@ -330,3 +330,46 @@ test('discoverModuleGraph rejects a module table larger than the size cap withou
     fs.rmSync(file, { force: true });
   }
 });
+
+test('discoverModuleGraph rejects a module name longer than the cap without allocating it', () => {
+  const MODULE_TABLE_ENTRY_SIZE = 52;
+  const MAX_MODULE_NAME_BYTES = 4096;
+  const declaredNameLen = 1024 * 1024 * 1024; // 1 GiB: would be a large allocation if not capped
+  const offsetsStructSize = 32;
+  const modulesLength = MODULE_TABLE_ENTRY_SIZE;
+  const byteCount = 1024 * 1024; // sparse data region; name range itself would fit
+  const totalSize = byteCount + offsetsStructSize + TRAILER.length;
+  assert.ok(declaredNameLen > MAX_MODULE_NAME_BYTES);
+
+  const file = writeTempBinary(Buffer.alloc(0));
+  try {
+    // Sparse file: the module data region is never written.
+    fs.truncateSync(file, totalSize);
+    const fd = fs.openSync(file, 'r+');
+    try {
+      const entry = Buffer.alloc(MODULE_TABLE_ENTRY_SIZE);
+      entry.writeUInt32LE(0, 0); // nameOff
+      entry.writeUInt32LE(declaredNameLen, 4); // nameLen
+      entry.writeUInt32LE(0, 8); // contOff
+      entry.writeUInt32LE(0, 12); // contLen
+      fs.writeSync(fd, entry, 0, MODULE_TABLE_ENTRY_SIZE, 0);
+
+      const offsetsBuf = Buffer.alloc(offsetsStructSize);
+      offsetsBuf.writeBigUInt64LE(BigInt(byteCount), 0);
+      offsetsBuf.writeUInt32LE(0, 8); // modulesOffset
+      offsetsBuf.writeUInt32LE(modulesLength, 12);
+      offsetsBuf.writeUInt32LE(0, 16); // entryPointId
+      fs.writeSync(fd, offsetsBuf, 0, offsetsStructSize, byteCount);
+      fs.writeSync(fd, TRAILER, 0, TRAILER.length, byteCount + offsetsStructSize);
+    } finally {
+      fs.closeSync(fd);
+    }
+
+    const rssBefore = process.memoryUsage().rss;
+    assert.throws(() => discoverModuleGraph(file), /module name too long/);
+    const rssGrowth = process.memoryUsage().rss - rssBefore;
+    assert.ok(rssGrowth < 32 * 1024 * 1024, `RSS grew by ${rssGrowth} bytes`);
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+});

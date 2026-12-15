@@ -7,6 +7,8 @@ const TRAILER = Buffer.from('\n---- Bun! ----\n');
 const OFFSETS_STRUCT_SIZE = 32;
 const MODULE_TABLE_ENTRY_SIZE = 52;
 const MAX_MODULE_TABLE_BYTES = 64 * 1024 * 1024;
+const MAX_MODULE_NAME_BYTES = 4096;
+const MAX_ENTRY_PREFIX_BYTES = 1024 * 1024;
 const SCAN_CHUNK_SIZE = 1024 * 1024;
 const NAPI_LOADER = 10;
 
@@ -93,6 +95,9 @@ function discoverModuleGraph(sourceBin) {
 
       if (!isSafeUint(nameOff) || !isSafeUint(nameLen) || !isSafeUint(contOff) || !isSafeUint(contLen)) {
         throw new Error(`bunfs-extract: unsafe integer in module table entry ${i}`);
+      }
+      if (nameLen > MAX_MODULE_NAME_BYTES) {
+        throw new Error(`bunfs-extract: module name too long: ${nameLen} bytes`);
       }
       if (nameOff + nameLen > byteCount) {
         throw new Error(`bunfs-extract: module ${i} name range out of bounds`);
@@ -203,7 +208,7 @@ function prepareProcessOwnedDir(sourceBin, workdir) {
 }
 
 function readEntryContentPrefix(fd, entryModule, maxLength = 256) {
-  const length = Math.min(entryModule.contLen, maxLength);
+  const length = Math.min(entryModule.contLen, maxLength, MAX_ENTRY_PREFIX_BYTES);
   return readRange(fd, entryModule.contOff, length);
 }
 
