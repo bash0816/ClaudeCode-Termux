@@ -53,6 +53,14 @@ process.stdout.write(String(item[field]));
 }
 
 ENTRY_FORMAT=$(json_field entry_format || echo "legacy-cjs")
+case "${ENTRY_FORMAT}" in
+  "") ENTRY_FORMAT=legacy-cjs ;;
+  legacy-cjs|esm-chunked|native-elf) ;;
+  *)
+    echo "Unsupported entry_format in configuration: ${ENTRY_FORMAT}" >&2
+    exit 1
+    ;;
+esac
 CACHE_DIR="${CLAUDE_TERMUX_PACKAGE_CACHE:-${HOME}/.claude-termux-native-package}/versions/${CLAUDE_VERSION}"
 SOURCE_BIN="${CACHE_DIR}/app/node_modules/@anthropic-ai/claude-code-linux-arm64/claude"
 

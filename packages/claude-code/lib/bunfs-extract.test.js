@@ -296,3 +296,37 @@ test('prepareProcessOwnedDir extracts into a unique directory and returns entry 
     fs.rmSync(workdir, { recursive: true, force: true });
   }
 });
+
+test('discoverModuleGraph rejects a module table larger than the size cap without allocating it', () => {
+  const MODULE_TABLE_ENTRY_SIZE = 52;
+  const MAX_MODULE_TABLE_BYTES = 64 * 1024 * 1024;
+  const modulesLength = MODULE_TABLE_ENTRY_SIZE * (Math.floor(MAX_MODULE_TABLE_BYTES / MODULE_TABLE_ENTRY_SIZE) + 1);
+  const offsetsStructSize = 32;
+  const byteCount = modulesLength;
+  const totalSize = byteCount + offsetsStructSize + TRAILER.length;
+
+  const file = writeTempBinary(Buffer.alloc(0));
+  try {
+    // Sparse file: no data blocks are written for the module table region.
+    fs.truncateSync(file, totalSize);
+    const fd = fs.openSync(file, 'r+');
+    try {
+      const offsetsBuf = Buffer.alloc(offsetsStructSize);
+      offsetsBuf.writeBigUInt64LE(BigInt(byteCount), 0);
+      offsetsBuf.writeUInt32LE(0, 8); // modulesOffset
+      offsetsBuf.writeUInt32LE(modulesLength, 12);
+      offsetsBuf.writeUInt32LE(0, 16); // entryPointId
+      fs.writeSync(fd, offsetsBuf, 0, offsetsStructSize, byteCount);
+      fs.writeSync(fd, TRAILER, 0, TRAILER.length, byteCount + offsetsStructSize);
+    } finally {
+      fs.closeSync(fd);
+    }
+
+    const rssBefore = process.memoryUsage().rss;
+    assert.throws(() => discoverModuleGraph(file), /module table too large/);
+    const rssGrowth = process.memoryUsage().rss - rssBefore;
+    assert.ok(rssGrowth < 32 * 1024 * 1024, `RSS grew by ${rssGrowth} bytes`);
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+});

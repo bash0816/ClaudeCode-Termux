@@ -4,6 +4,13 @@ set -eu
 SOURCE_BIN="${SOURCE_BIN:?SOURCE_BIN is required}"
 WORKDIR="${WORKDIR:-${HOME}/.claude-termux-native-package/launcher-workdir}"
 ENTRY_FORMAT="${ENTRY_FORMAT:-legacy-cjs}"
+case "${ENTRY_FORMAT}" in
+  legacy-cjs|esm-chunked) ;;
+  *)
+    echo "Unsupported entry_format for this launcher: ${ENTRY_FORMAT}" >&2
+    exit 1
+    ;;
+esac
 if [ "${ENTRY_FORMAT}" = "esm-chunked" ]; then
   ENTRY_JS_OFFSET="${ENTRY_JS_OFFSET:-0}"
   ENTRY_END_OFFSET="${ENTRY_END_OFFSET:-0}"

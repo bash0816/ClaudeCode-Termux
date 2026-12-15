@@ -333,3 +333,48 @@ test('bin/claude native-elf entry exits 1 with both messages and does not run pr
   assert.equal(fs.existsSync(marker), false);
   assert.equal(fs.existsSync(path.join(c.cache, 'versions')), false);
 });
+
+function runBinClaude(c, entryFormat, { cachedBin }) {
+  fs.mkdirSync(path.join(c.pkg, 'bin'), { recursive: true });
+  fs.copyFileSync(path.join(PKG_SRC, 'bin', 'claude'), path.join(c.pkg, 'bin', 'claude'));
+  writeConfig(c, { ...HASHED, entry_format: entryFormat });
+  const marker = path.join(c.home, 'prepare-was-called');
+  fs.writeFileSync(
+    path.join(c.pkg, 'lib', 'prepare-native.js'),
+    `require('fs').writeFileSync(${JSON.stringify(marker)}, 'called');\nprocess.exit(99);\n`,
+  );
+  if (cachedBin) {
+    fs.mkdirSync(path.dirname(c.sourceBin), { recursive: true });
+    fs.writeFileSync(c.sourceBin, 'dummy');
+  }
+  const r = cp.spawnSync('sh', [path.join(c.pkg, 'bin', 'claude')], {
+    cwd: c.pkg,
+    env: {
+      PATH: process.env.PATH,
+      HOME: c.home,
+      MAGI_NODE: process.execPath,
+      CLAUDE_TERMUX_SKIP_UPDATE_CHECK: '1',
+      CLAUDE_TERMUX_CLAUDE_VERSION: VERSION,
+      CLAUDE_TERMUX_PACKAGE_CACHE: c.cache,
+    },
+    encoding: 'utf8',
+    timeout: 60000,
+  });
+  return { r, marker };
+}
+
+test('bin/claude unknown entry_format exits 1 before the cached-binary branch and prepare-native', () => {
+  const c = makeCase({ curlMode: 'ok' });
+  const { r, marker } = runBinClaude(c, 'foo', { cachedBin: true });
+  assert.equal(r.status, 1, r.stderr);
+  assert.ok(r.stderr.includes('Unsupported entry_format'), r.stderr);
+  assert.equal(r.stderr.includes(NATIVE_ELF_EN), false, r.stderr);
+  assert.equal(fs.existsSync(marker), false);
+});
+
+test('bin/claude empty entry_format is not reported as unsupported', () => {
+  const c = makeCase({ curlMode: 'ok' });
+  const { r, marker } = runBinClaude(c, '', { cachedBin: false });
+  assert.equal(r.stderr.includes('Unsupported entry_format'), false, r.stderr);
+  assert.equal(fs.existsSync(marker), true, r.stderr);
+});

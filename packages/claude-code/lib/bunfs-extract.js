@@ -6,6 +6,7 @@ const path = require('node:path');
 const TRAILER = Buffer.from('\n---- Bun! ----\n');
 const OFFSETS_STRUCT_SIZE = 32;
 const MODULE_TABLE_ENTRY_SIZE = 52;
+const MAX_MODULE_TABLE_BYTES = 64 * 1024 * 1024;
 const SCAN_CHUNK_SIZE = 1024 * 1024;
 const NAPI_LOADER = 10;
 
@@ -71,6 +72,9 @@ function discoverModuleGraph(sourceBin) {
     }
     if (modulesOffset + modulesLength > byteCount) {
       throw new Error('bunfs-extract: module table extends beyond byte_count');
+    }
+    if (modulesLength > MAX_MODULE_TABLE_BYTES) {
+      throw new Error(`bunfs-extract: module table too large: ${modulesLength} bytes`);
     }
 
     const modTableBuf = readRange(fd, dataStart + modulesOffset, modulesLength);
