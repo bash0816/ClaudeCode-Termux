@@ -264,3 +264,72 @@ for (const [field, entry, expected] of WRONG_PACK_CASES) {
     assert.equal(fs.existsSync(c.sourceBin), false);
   });
 }
+
+const NATIVE_ELF_EN = 'This version requires a newer launcher that this package build does not include yet.';
+const NATIVE_ELF_JA = 'この版は、このパッケージのビルドにまだ含まれていない新しいランチャが必要です。';
+
+test('native-elf entry exits 1 before any cache write, npm pack or curl', () => {
+  const c = makeCase({ curlMode: 'ok' });
+  writeConfig(c, { ...HASHED, entry_format: 'native-elf' });
+  const r = runPrep(c);
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout, '');
+  assert.equal(r.stderr, `${NATIVE_ELF_EN}\n${NATIVE_ELF_JA}\n`);
+  assert.deepEqual(readLog(c), []);
+  assert.equal(fs.existsSync(path.join(c.cache, 'versions')), false);
+  assert.equal(fs.existsSync(c.sourceBin), false);
+});
+
+test('unknown entry_format exits 1 before any cache write, npm pack or curl', () => {
+  const c = makeCase({ curlMode: 'ok' });
+  writeConfig(c, { ...HASHED, entry_format: 'future-thing' });
+  const r = runPrep(c);
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout, '');
+  assert.equal(r.stderr, `unsupported entry_format: future-thing for ${VERSION}\n`);
+  assert.deepEqual(readLog(c), []);
+  assert.equal(fs.existsSync(path.join(c.cache, 'versions')), false);
+});
+
+test('esm-chunked passes the early check and reaches download', () => {
+  const c = makeCase({ curlMode: 'ok' });
+  writeConfig(c, { ...HASHED, entry_format: 'esm-chunked' });
+  const r = runPrep(c);
+  assert.equal(r.stderr.includes(NATIVE_ELF_EN), false);
+  assert.equal(r.stderr.includes('unsupported entry_format'), false);
+  assert.equal(curlCalls(readLog(c)).length, 1);
+});
+
+test('bin/claude native-elf entry exits 1 with both messages and does not run prepare-native', () => {
+  const c = makeCase({ curlMode: 'ok' });
+  writeConfig(c, { ...HASHED, entry_format: 'native-elf' });
+  fs.mkdirSync(path.join(c.pkg, 'bin'), { recursive: true });
+  fs.copyFileSync(path.join(PKG_SRC, 'bin', 'claude'), path.join(c.pkg, 'bin', 'claude'));
+  fs.copyFileSync(
+    path.join(PKG_SRC, 'config', 'claude-termux-release-manifest.json'),
+    path.join(c.pkg, 'config', 'claude-termux-release-manifest.json'),
+  );
+  const marker = path.join(c.home, 'prepare-was-called');
+  fs.writeFileSync(
+    path.join(c.pkg, 'lib', 'prepare-native.js'),
+    `require('fs').writeFileSync(${JSON.stringify(marker)}, 'called');\nprocess.exit(99);\n`,
+  );
+  const r = cp.spawnSync('sh', [path.join(c.pkg, 'bin', 'claude')], {
+    cwd: c.pkg,
+    env: {
+      PATH: process.env.PATH,
+      HOME: c.home,
+      MAGI_NODE: process.execPath,
+      CLAUDE_TERMUX_SKIP_UPDATE_CHECK: '1',
+      CLAUDE_TERMUX_CLAUDE_VERSION: VERSION,
+      CLAUDE_TERMUX_PACKAGE_CACHE: c.cache,
+    },
+    encoding: 'utf8',
+    timeout: 60000,
+  });
+  assert.equal(r.status, 1, r.stderr);
+  assert.ok(r.stderr.includes(NATIVE_ELF_EN), r.stderr);
+  assert.ok(r.stderr.includes(NATIVE_ELF_JA), r.stderr);
+  assert.equal(fs.existsSync(marker), false);
+  assert.equal(fs.existsSync(path.join(c.cache, 'versions')), false);
+});

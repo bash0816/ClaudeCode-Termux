@@ -23,6 +23,20 @@ if (!item) {
   process.exit(1);
 }
 
+const SUPPORTED_ENTRY_FORMATS = [undefined, null, '', 'legacy-cjs', 'esm-chunked'];
+const entryFormat = item.entry_format;
+
+// Checked before any cache write or download.
+if (entryFormat === 'native-elf') {
+  console.error('This version requires a newer launcher that this package build does not include yet.');
+  console.error('この版は、このパッケージのビルドにまだ含まれていない新しいランチャが必要です。');
+  process.exit(1);
+}
+if (!SUPPORTED_ENTRY_FORMATS.includes(entryFormat)) {
+  console.error(`unsupported entry_format: ${entryFormat} for ${version}`);
+  process.exit(1);
+}
+
 const cacheRoot = process.env.CLAUDE_TERMUX_PACKAGE_CACHE || path.join(os.homedir(), '.claude-termux-native-package');
 const versionDir = path.join(cacheRoot, 'versions', version);
 const nativeDest = path.join(versionDir, 'app', 'node_modules', '@anthropic-ai', 'claude-code-linux-arm64');
