@@ -173,6 +173,7 @@ function patchOpenFile(fd, loader) {
   if (interp.index > firstLoad.index) fail('PT_INTERP must come before the first PT_LOAD');
 
   const delta = firstLoad.vaddr - firstLoad.offset;
+  if (!Number.isSafeInteger(delta) || delta < 0) fail('first PT_LOAD vaddr must be a safe integer not below its file offset');
   const loaderBytes = Buffer.from(`${loader}\0`, 'utf8');
   const originalBytes = Buffer.from(`${ORIGINAL_INTERP}\0`, 'utf8');
   const need = loaderBytes.length;
@@ -211,7 +212,7 @@ function patchOpenFile(fd, loader) {
   if (start < firstLoad.offset || start + need > firstLoad.offset + firstLoad.filesz) {
     fail('write target lies outside the first PT_LOAD segment');
   }
-  if (start + delta < 0) fail('new PT_INTERP vaddr is negative');
+  if (!Number.isSafeInteger(start + delta) || !Number.isSafeInteger(start + need)) fail('computed PT_INTERP fields are not safe integers');
 
   const fieldsOffset = interp.fileOffset + 8;
   const newFields = [start, start + delta, start + delta, need, need];

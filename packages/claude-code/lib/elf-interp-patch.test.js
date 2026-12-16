@@ -297,6 +297,19 @@ failureCase('rejects a note whose name is not Bun', () => makeElf({ bunName: Buf
 failureCase('rejects a write target outside the first PT_LOAD segment', () => makeElf({ loadFilesz: 0x300 }),
   /write target lies outside the first PT_LOAD segment/);
 
+failureCase('rejects a PT_LOAD vaddr whose computed PT_INTERP fields exceed the safe integer range', () => {
+  const buf = makeElf();
+  buf.writeBigUInt64LE(2n ** 53n - 2n, PH_LOAD + 16);
+  return buf;
+}, /computed PT_INTERP fields are not safe integers/);
+
+failureCase('rejects a PT_LOAD vaddr below its file offset', () => {
+  const buf = makeElf();
+  buf.writeBigUInt64LE(0x100n, PH_LOAD + 8);
+  buf.writeBigUInt64LE(0x80n, PH_LOAD + 16);
+  return buf;
+}, /first PT_LOAD vaddr must be a safe integer not below its file offset/);
+
 test('uses the largest Bun note when a smaller Bun note is in a separate PT_NOTE', () => {
   const buf = makeElf({ interpOff: 0x140 });
   addBunNoteSegment(buf, 0x420, 16);
