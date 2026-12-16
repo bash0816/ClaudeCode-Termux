@@ -96,6 +96,7 @@ jobs:
           node --test ../../scripts/sync-stable-pinned.test.js
           node --test lib/termux-run-claude-native.test.js
           node --test lib/bunfs-esm-loader.test.js
+          node --test lib/classify-native-format.test.js
           node --test lib/native-validators.test.js
           node --test lib/native-fetch.test.js
           node --test lib/prepare-native.integration.test.js

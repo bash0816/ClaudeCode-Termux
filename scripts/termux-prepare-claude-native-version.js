@@ -12,6 +12,7 @@ const jsonOnly = process.argv.includes('--json');
 const curlRetries = process.env.CLAUDE_TERMUX_FETCH_RETRIES || '4';
 const curlConnectTimeout = process.env.CLAUDE_TERMUX_FETCH_CONNECT_TIMEOUT || '20';
 const curlMaxTime = process.env.CLAUDE_TERMUX_FETCH_MAX_TIME || '300';
+const NATIVE_ELF_INTERP_PATH = '/data/data/com.termux/files/usr/glibc/lib/ld-linux-aarch64.so.1';
 
 class NotEsmChunkedError extends Error {
   constructor(message, options = {}) {
@@ -441,6 +442,7 @@ function discoverEsmChunkedOffsets(binary, packDir) {
       }
       throw error;
     }
+    if (graph.entryModule && graph.entryModule.contLen === 0) throw new Error('entry module has no embedded content (contLen=0)');
     const prefix = readEntryContentPrefix(graph.fd, graph.entryModule, 256).toString('utf8');
     const cjsWrapperPrefix = 'function(exports, require, module, __filename, __dirname) {';
     // コメント行を除いた実コード部分がCJSラッパーで始まっていればlegacy-cjs形式であり、
@@ -467,10 +469,37 @@ function discoverEsmChunkedOffsets(binary, packDir) {
   }
 }
 
+function sha256FileSync(file) {
+  const hash = crypto.createHash('sha256');
+  const chunk = Buffer.alloc(1024 * 1024);
+  const fd = fs.openSync(file, 'r');
+  try {
+    let bytesRead;
+    while ((bytesRead = fs.readSync(fd, chunk, 0, chunk.length, null)) > 0) {
+      hash.update(chunk.subarray(0, bytesRead));
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+  return hash.digest('hex');
+}
+
 function discoverOffsets(binary, packDir, deps = {}) {
   const discoverEsm = deps.discoverEsmChunkedOffsets || discoverEsmChunkedOffsets;
   const discoverLegacy = deps.discoverLegacyCjsOffsets || discoverLegacyCjsOffsets;
   const binarySize = fs.statSync(binary).size;
+  const classify = deps.classifyNativeFormat || require(path.join(__dirname, '..', 'packages', 'claude-code', 'lib', 'classify-native-format.js')).classifyNativeFormat;
+  let nativeClass;
+  try { nativeClass = classify(binary); }
+  catch (error) { throw new Error(`classifier error: ${error.message}`, { cause: error }); }
+  if (nativeClass && nativeClass.format === 'native-elf') {
+    return { binary, binary_size: binarySize, entry_format: 'native-elf', binary_sha256: sha256FileSync(binary), interp_path: NATIVE_ELF_INTERP_PATH };
+  }
+  if (!nativeClass || nativeClass.format !== 'esm-chunked') {
+    const legacy = discoverLegacy(fs.readFileSync(binary));
+    if (legacy) return { binary, binary_size: binarySize, ...legacy };
+    throw new Error(`unsupported native format (${nativeClass && nativeClass.reason}): legacy-cjs marker not found`);
+  }
   let esmChunkedError;
   try {
     const esmChunked = discoverEsm(binary, packDir);
@@ -520,6 +549,8 @@ function main(deps = {}) {
 module.exports = {
   discoverOffsets,
   discoverHooksStandalonePatches,
+  sha256FileSync,
+  NATIVE_ELF_INTERP_PATH,
   NotEsmChunkedError,
   main,
   discoverEsmChunkedOffsets,

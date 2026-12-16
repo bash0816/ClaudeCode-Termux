@@ -4,6 +4,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
+const { classifyNativeFormat } = require('./classify-native-format');
+
 const packageDir = path.resolve(__dirname, '..');
 
 function verifyTarball(file, audited, version) {
@@ -26,11 +28,19 @@ function verifyTarball(file, audited, version) {
 }
 
 function validateOffsets(file, audited, version) {
-  if (audited.entry_format === 'esm-chunked') {
+  const format = audited.entry_format;
+  if (format === undefined || format === null || format === '' || format === 'legacy-cjs') {
+    validateLegacyCjsOffsets(file, audited, version);
+    return;
+  }
+  if (format === 'esm-chunked') {
     validateEsmChunkedOffsets(file, audited, version);
     return;
   }
-  validateLegacyCjsOffsets(file, audited, version);
+  if (format === 'native-elf') {
+    throw new Error(`entry_format native-elf is verified by validateNativeElfFile, not validateOffsets, for ${version}`);
+  }
+  throw new Error(`unsupported entry_format: ${format} for ${version}`);
 }
 
 function validateLegacyCjsOffsets(file, audited, version) {
@@ -63,6 +73,10 @@ function validateEsmChunkedOffsets(file, audited, version) {
     if (graph.entryName !== '/$bunfs/root/cli') {
       throw new Error(`esm-chunked entry module name mismatch for ${version}: ${graph.entryName}`);
     }
+    const entryContLen = graph.entryModule.contLen;
+    if (!(entryContLen > 0)) {
+      throw new Error(`entry module has no embedded content (contLen=${entryContLen}): not an esm-chunked layout`);
+    }
     if (!Object.prototype.hasOwnProperty.call(audited, 'cycle_hoists')) {
       throw new Error(`esm-chunked audited metadata for ${version} is missing cycle_hoists field`);
     }
@@ -82,9 +96,68 @@ function validateEsmChunkedOffsets(file, audited, version) {
   }
 }
 
+function streamSha256(file) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const stream = fs.createReadStream(file);
+    stream.on('error', reject);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('end', () => resolve(hash.digest('hex')));
+  });
+}
+
+async function validateNativeElfFile(binaryPath, pin) {
+  for (const key of ['binary_size', 'binary_sha256']) {
+    if (!pin || pin[key] === undefined || pin[key] === null || pin[key] === '') {
+      throw new Error(`native-elf pin is missing ${key} for ${binaryPath}`);
+    }
+  }
+
+  const size = fs.statSync(binaryPath).size;
+  if (size !== Number(pin.binary_size)) {
+    throw new Error(`native-elf binary size mismatch: expected ${pin.binary_size}, got ${size}`);
+  }
+
+  const header = Buffer.alloc(20);
+  const fd = fs.openSync(binaryPath, 'r');
+  let bytesRead;
+  try {
+    bytesRead = fs.readSync(fd, header, 0, header.length, 0);
+  } finally {
+    fs.closeSync(fd);
+  }
+  if (bytesRead !== header.length) {
+    throw new Error(`native-elf header read failed: got ${bytesRead} bytes`);
+  }
+  if (!header.subarray(0, 4).equals(Buffer.from([0x7f, 0x45, 0x4c, 0x46]))) {
+    throw new Error('native-elf validation failed: not an ELF file (magic mismatch)');
+  }
+  if (header[4] !== 2) {
+    throw new Error(`native-elf validation failed: EI_CLASS=${header[4]}, expected 2 (64-bit)`);
+  }
+  if (header[5] !== 1) {
+    throw new Error(`native-elf validation failed: EI_DATA=${header[5]}, expected 1 (little-endian)`);
+  }
+  const machine = header.readUInt16LE(18);
+  if (machine !== 183) {
+    throw new Error(`native-elf validation failed: e_machine=${machine}, expected 183 (AArch64)`);
+  }
+
+  const sha256 = await streamSha256(binaryPath);
+  if (sha256 !== pin.binary_sha256) {
+    throw new Error(`native-elf binary sha256 mismatch: expected ${pin.binary_sha256}, got ${sha256}`);
+  }
+
+  const classified = classifyNativeFormat(binaryPath);
+  if (classified.format !== 'native-elf') {
+    throw new Error(`native-elf classification failed: format=${classified.format}: ${classified.reason}`);
+  }
+}
+
 module.exports = {
   validateEsmChunkedOffsets,
   validateLegacyCjsOffsets,
+  validateNativeElfFile,
   validateOffsets,
   verifyTarball,
 };

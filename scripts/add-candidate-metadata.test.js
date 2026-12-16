@@ -872,3 +872,151 @@ test('add-candidate-metadata: accepts valid chunk-abc.js filename', () => {
     fs.rmSync(tempRoot, { recursive: true, force: true });
   }
 });
+
+function setupAcmCandidateFixture(prefix, offsets) {
+  const tempRoot = makeTempDir(prefix);
+  const scriptTempDir = path.join(tempRoot, 'scripts');
+  fs.mkdirSync(scriptTempDir, { recursive: true });
+  const scriptDestPath = path.join(scriptTempDir, 'add-candidate-metadata.js');
+  fs.copyFileSync(path.join(__dirname, 'add-candidate-metadata.js'), scriptDestPath);
+
+  const configDir = path.join(tempRoot, 'config');
+  const packageConfigDir = path.join(tempRoot, 'packages', 'claude-code', 'config');
+  fs.mkdirSync(configDir, { recursive: true });
+  fs.mkdirSync(packageConfigDir, { recursive: true });
+
+  const rootConfigPath = path.join(configDir, 'claude-native-audited-versions.json');
+  const packageConfigPath = path.join(packageConfigDir, 'claude-native-audited-versions.json');
+  const initialConfig = JSON.stringify({ versions: {} }, null, 2) + '\n';
+  fs.writeFileSync(rootConfigPath, initialConfig);
+  fs.writeFileSync(packageConfigPath, initialConfig);
+
+  fs.writeFileSync(path.join(tempRoot, 'packages', 'claude-code', 'package.json'), JSON.stringify({ version: '0.0.0', name: '@anthropic-ai/claude-code' }, null, 2) + '\n');
+
+  const offsetFile = path.join(tempRoot, 'offsets.json');
+  fs.writeFileSync(offsetFile, JSON.stringify(offsets, null, 2) + '\n');
+
+  return { tempRoot, scriptDestPath, offsetFile, rootConfigPath, packageConfigPath };
+}
+
+function runAcmCandidate(fixture, version) {
+  return cp.spawnSync('node', [fixture.scriptDestPath, version, fixture.offsetFile], {
+    cwd: fixture.tempRoot,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+}
+
+const acmValidNativeElfOffsets = {
+  entry_format: 'native-elf',
+  tarball_integrity: 'sha512-x',
+  tarball_sha256: 'y',
+  binary_sha256: 'a'.repeat(64),
+  binary_size: 12345,
+  interp_path: '/lib/ld-linux-aarch64.so.1',
+};
+
+test('add-candidate-metadata: native-elf offsets are recorded without offset keys', () => {
+  const fixture = setupAcmCandidateFixture('add-candidate-metadata-native-', acmValidNativeElfOffsets);
+  try {
+    const result = runAcmCandidate(fixture, '9.9.9');
+    assert.equal(result.status, 0, `Script failed: ${result.stderr}`);
+
+    const configRoot = JSON.parse(fs.readFileSync(fixture.rootConfigPath, 'utf8'));
+    const configPackage = JSON.parse(fs.readFileSync(fixture.packageConfigPath, 'utf8'));
+
+    for (const config of [configRoot, configPackage]) {
+      const entry = config.versions['9.9.9'];
+      assert.equal(entry.entry_format, 'native-elf');
+      assert.equal(entry.status, 'offset_discovered');
+      assert.equal(entry.binary_sha256, 'a'.repeat(64));
+      assert.equal(entry.binary_size, 12345);
+      assert.equal(entry.interp_path, '/lib/ld-linux-aarch64.so.1');
+      for (const key of ['entry_js_offset', 'entry_end_offset', 'num_modules', 'byte_count', 'patched_sha256']) {
+        assert.equal(Object.prototype.hasOwnProperty.call(entry, key), false, `unexpected key ${key}`);
+      }
+    }
+  } finally {
+    fs.rmSync(fixture.tempRoot, { recursive: true, force: true });
+  }
+});
+
+function assertAcmNativeElfRejected(overrides, expectedKey) {
+  const fixture = setupAcmCandidateFixture('add-candidate-metadata-native-bad-', { ...acmValidNativeElfOffsets, ...overrides });
+  try {
+    const before = fs.readFileSync(fixture.rootConfigPath, 'utf8');
+    const result = runAcmCandidate(fixture, '9.9.9');
+    assert.notEqual(result.status, 0, 'Script should have failed');
+    assert.ok(
+      result.stderr.includes(`native-elf offsets missing or invalid ${expectedKey}`),
+      `unexpected stderr: ${result.stderr}`,
+    );
+    assert.equal(fs.readFileSync(fixture.rootConfigPath, 'utf8'), before, 'config must not be rewritten');
+  } finally {
+    fs.rmSync(fixture.tempRoot, { recursive: true, force: true });
+  }
+}
+
+test('add-candidate-metadata: native-elf rejects a short binary_sha256', () => {
+  assertAcmNativeElfRejected({ binary_sha256: 'a'.repeat(63) }, 'binary_sha256');
+});
+
+test('add-candidate-metadata: native-elf rejects an uppercase binary_sha256', () => {
+  assertAcmNativeElfRejected({ binary_sha256: 'A'.repeat(64) }, 'binary_sha256');
+});
+
+test('add-candidate-metadata: native-elf rejects a missing binary_sha256', () => {
+  assertAcmNativeElfRejected({ binary_sha256: undefined }, 'binary_sha256');
+});
+
+test('add-candidate-metadata: native-elf rejects binary_size of 0', () => {
+  assertAcmNativeElfRejected({ binary_size: 0 }, 'binary_size');
+});
+
+test('add-candidate-metadata: native-elf rejects a negative binary_size', () => {
+  assertAcmNativeElfRejected({ binary_size: -1 }, 'binary_size');
+});
+
+test('add-candidate-metadata: native-elf rejects a fractional binary_size', () => {
+  assertAcmNativeElfRejected({ binary_size: 1.5 }, 'binary_size');
+});
+
+test('add-candidate-metadata: native-elf rejects a relative interp_path', () => {
+  assertAcmNativeElfRejected({ interp_path: 'lib/ld-linux-aarch64.so.1' }, 'interp_path');
+});
+
+test('add-candidate-metadata: unknown entry_format is rejected and config is not rewritten', () => {
+  const fixture = setupAcmCandidateFixture('add-candidate-metadata-unknown-format-', { ...acmValidNativeElfOffsets, entry_format: 'foo' });
+  try {
+    const before = fs.readFileSync(fixture.rootConfigPath, 'utf8');
+    const beforePackage = fs.readFileSync(fixture.packageConfigPath, 'utf8');
+    const result = runAcmCandidate(fixture, '9.9.9');
+    assert.notEqual(result.status, 0, 'Script should have failed');
+    assert.ok(result.stderr.includes('unsupported entry_format'), `unexpected stderr: ${result.stderr}`);
+    assert.equal(fs.readFileSync(fixture.rootConfigPath, 'utf8'), before, 'root config must not be rewritten');
+    assert.equal(fs.readFileSync(fixture.packageConfigPath, 'utf8'), beforePackage, 'package config must not be rewritten');
+  } finally {
+    fs.rmSync(fixture.tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('add-candidate-metadata: missing entry_format is treated as legacy-cjs', () => {
+  const fixture = setupAcmCandidateFixture('add-candidate-metadata-legacy-default-', {
+    tarball_integrity: 'sha512-x',
+    tarball_sha256: 'y',
+    entry_js_offset: 10,
+    entry_end_offset: 20,
+  });
+  try {
+    const result = runAcmCandidate(fixture, '9.9.9');
+    assert.equal(result.status, 0, `Script failed: ${result.stderr}`);
+
+    const configRoot = JSON.parse(fs.readFileSync(fixture.rootConfigPath, 'utf8'));
+    const entry = configRoot.versions['9.9.9'];
+    assert.equal(entry.entry_format, 'legacy-cjs');
+    assert.equal(entry.entry_js_offset, 10);
+    assert.equal(entry.entry_end_offset, 20);
+  } finally {
+    fs.rmSync(fixture.tempRoot, { recursive: true, force: true });
+  }
+});

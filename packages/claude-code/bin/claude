@@ -53,12 +53,24 @@ process.stdout.write(String(item[field]));
 }
 
 ENTRY_FORMAT=$(json_field entry_format || echo "legacy-cjs")
+case "${ENTRY_FORMAT}" in
+  "") ENTRY_FORMAT=legacy-cjs ;;
+  legacy-cjs|esm-chunked|native-elf) ;;
+  *)
+    echo "Unsupported entry_format in configuration: ${ENTRY_FORMAT}" >&2
+    exit 1
+    ;;
+esac
 CACHE_DIR="${CLAUDE_TERMUX_PACKAGE_CACHE:-${HOME}/.claude-termux-native-package}/versions/${CLAUDE_VERSION}"
 SOURCE_BIN="${CACHE_DIR}/app/node_modules/@anthropic-ai/claude-code-linux-arm64/claude"
 
 if [ "${ENTRY_FORMAT}" = "esm-chunked" ]; then
   ENTRY_JS_OFFSET=""
   ENTRY_END_OFFSET=""
+elif [ "${ENTRY_FORMAT}" = "native-elf" ]; then
+  echo "This version requires a newer launcher that this package build does not include yet." >&2
+  echo "この版は、このパッケージのビルドにまだ含まれていない新しいランチャが必要です。" >&2
+  exit 1
 else
   ENTRY_JS_OFFSET=$(json_field entry_js_offset)
   ENTRY_END_OFFSET=$(json_field entry_end_offset)

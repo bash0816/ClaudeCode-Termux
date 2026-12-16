@@ -2362,3 +2362,28 @@ test('hooksMetadata passed to loaderMod.initialize in both esmChunkedMain', () =
   const hooksMetadataInInit = fullScript.match(/hooksMetadata,/g) || [];
   assert.ok(hooksMetadataInInit.length >= 2, 'hooksMetadata should appear in at least 2 initialize calls (helper + bootstrap)');
 });
+test('launcher rejects unknown and native-elf ENTRY_FORMAT before running anything', () => {
+  for (const entryFormat of ['foo', 'native-elf']) {
+    const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-entry-format-test-'));
+    try {
+      const result = child_process.spawnSync('sh', [scriptPath, '-p', 'x'], {
+        env: {
+          PATH: process.env.PATH,
+          HOME: tmpBase,
+          TMPDIR: tmpBase,
+          SOURCE_BIN: path.join(tmpBase, 'missing-source.js'),
+          ENTRY_FORMAT: entryFormat,
+        },
+        encoding: 'utf8',
+        timeout: 10000,
+      });
+      assert.equal(result.status, 1, `ENTRY_FORMAT=${entryFormat}: stderr=${result.stderr}`);
+      assert.ok(
+        result.stderr.includes('Unsupported entry_format for this launcher'),
+        `ENTRY_FORMAT=${entryFormat}: stderr=${result.stderr}`,
+      );
+    } finally {
+      fs.rmSync(tmpBase, { recursive: true, force: true });
+    }
+  }
+});
