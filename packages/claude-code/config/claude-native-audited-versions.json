@@ -3507,6 +3507,17 @@
         "hljsBundle.generated.min.js"
       ],
       "hooks_standalone_patches": []
+    },
+    "2.1.351": {
+      "wrapper_spec": "@anthropic-ai/claude-code@2.1.351",
+      "native_spec": "@anthropic-ai/claude-code-linux-arm64@2.1.351",
+      "entry_format": "native-elf",
+      "tarball_integrity": "sha512-E0JLEgXPxeqVIukwT7PzRnecYDAErfQ+O8ScNRjJY2FfH4j6b2/b+OaT3vrPasIL6IoX4iWPb79de8OQtZMagQ==",
+      "tarball_sha256": "b5a43f202d2b29ccba903305f4edd76695fba34045d09aa75f96c8a52131761f",
+      "status": "offset_discovered",
+      "binary_sha256": "32892dd1415644a5d5ddf9ff3ff0a362ae8f33d93f35a6bbd01abbe520e3b8d9",
+      "binary_size": 339928728,
+      "interp_path": "/data/data/com.termux/files/usr/glibc/lib/ld-linux-aarch64.so.1"
     }
   }
 }
