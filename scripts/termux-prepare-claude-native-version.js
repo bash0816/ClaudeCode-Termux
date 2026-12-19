@@ -484,6 +484,28 @@ function sha256FileSync(file) {
   return hash.digest('hex');
 }
 
+// Computes the sha256 of `binary` after PT_INTERP patching, working on a
+// temporary copy so the original binary is never modified.
+function computePatchedSha256(binary, packDir, deps = {}) {
+  const patchInterp = deps.patchInterp
+    || require(path.join(__dirname, '..', 'packages', 'claude-code', 'lib', 'elf-interp-patch.js')).patchInterp;
+  const tempDir = fs.mkdtempSync(path.join(packDir, 'patched-'));
+  try {
+    const copy = path.join(tempDir, 'binary');
+    fs.copyFileSync(binary, copy);
+    let result;
+    try { result = patchInterp(copy, { loader: NATIVE_ELF_INTERP_PATH }); }
+    catch (error) { throw new Error(`patchInterp failed: ${error.message}`, { cause: error }); }
+    const sha = result && result.patchedSha256;
+    if (typeof sha !== 'string' || !/^[0-9a-f]{64}$/.test(sha)) {
+      throw new Error('patchInterp returned an invalid patchedSha256');
+    }
+    return sha;
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
 function discoverOffsets(binary, packDir, deps = {}) {
   const discoverEsm = deps.discoverEsmChunkedOffsets || discoverEsmChunkedOffsets;
   const discoverLegacy = deps.discoverLegacyCjsOffsets || discoverLegacyCjsOffsets;
@@ -493,7 +515,9 @@ function discoverOffsets(binary, packDir, deps = {}) {
   try { nativeClass = classify(binary); }
   catch (error) { throw new Error(`classifier error: ${error.message}`, { cause: error }); }
   if (nativeClass && nativeClass.format === 'native-elf') {
-    return { binary, binary_size: binarySize, entry_format: 'native-elf', binary_sha256: sha256FileSync(binary), interp_path: NATIVE_ELF_INTERP_PATH };
+    const binarySha256 = sha256FileSync(binary);
+    const patchedSha256 = computePatchedSha256(binary, packDir, deps);
+    return { binary, binary_size: binarySize, entry_format: 'native-elf', binary_sha256: binarySha256, patched_sha256: patchedSha256, interp_path: NATIVE_ELF_INTERP_PATH };
   }
   if (!nativeClass || nativeClass.format !== 'esm-chunked') {
     const legacy = discoverLegacy(fs.readFileSync(binary));

@@ -912,6 +912,7 @@ const acmValidNativeElfOffsets = {
   tarball_integrity: 'sha512-x',
   tarball_sha256: 'y',
   binary_sha256: 'a'.repeat(64),
+  patched_sha256: 'b'.repeat(64),
   binary_size: 12345,
   interp_path: '/lib/ld-linux-aarch64.so.1',
 };
@@ -930,9 +931,10 @@ test('add-candidate-metadata: native-elf offsets are recorded without offset key
       assert.equal(entry.entry_format, 'native-elf');
       assert.equal(entry.status, 'offset_discovered');
       assert.equal(entry.binary_sha256, 'a'.repeat(64));
+      assert.equal(entry.patched_sha256, 'b'.repeat(64));
       assert.equal(entry.binary_size, 12345);
       assert.equal(entry.interp_path, '/lib/ld-linux-aarch64.so.1');
-      for (const key of ['entry_js_offset', 'entry_end_offset', 'num_modules', 'byte_count', 'patched_sha256']) {
+      for (const key of ['entry_js_offset', 'entry_end_offset', 'num_modules', 'byte_count']) {
         assert.equal(Object.prototype.hasOwnProperty.call(entry, key), false, `unexpected key ${key}`);
       }
     }
@@ -983,6 +985,37 @@ test('add-candidate-metadata: native-elf rejects a fractional binary_size', () =
 
 test('add-candidate-metadata: native-elf rejects a relative interp_path', () => {
   assertAcmNativeElfRejected({ interp_path: 'lib/ld-linux-aarch64.so.1' }, 'interp_path');
+});
+
+test('add-candidate-metadata: native-elf rejects a short patched_sha256', () => {
+  assertAcmNativeElfRejected({ patched_sha256: 'b'.repeat(63) }, 'patched_sha256');
+});
+
+test('add-candidate-metadata: native-elf rejects an uppercase patched_sha256', () => {
+  assertAcmNativeElfRejected({ patched_sha256: 'B'.repeat(64) }, 'patched_sha256');
+});
+
+test('add-candidate-metadata: native-elf rejects a missing patched_sha256', () => {
+  assertAcmNativeElfRejected({ patched_sha256: undefined }, 'patched_sha256');
+});
+
+test('add-candidate-metadata: native-elf rejects patched_sha256 equal to binary_sha256', () => {
+  const fixture = setupAcmCandidateFixture('add-candidate-metadata-native-same-', {
+    ...acmValidNativeElfOffsets,
+    patched_sha256: 'a'.repeat(64),
+  });
+  try {
+    const before = fs.readFileSync(fixture.rootConfigPath, 'utf8');
+    const result = runAcmCandidate(fixture, '9.9.9');
+    assert.notEqual(result.status, 0, 'Script should have failed');
+    assert.ok(
+      result.stderr.includes('native-elf patched_sha256 must differ from binary_sha256'),
+      `unexpected stderr: ${result.stderr}`,
+    );
+    assert.equal(fs.readFileSync(fixture.rootConfigPath, 'utf8'), before, 'config must not be rewritten');
+  } finally {
+    fs.rmSync(fixture.tempRoot, { recursive: true, force: true });
+  }
 });
 
 test('add-candidate-metadata: unknown entry_format is rejected and config is not rewritten', () => {

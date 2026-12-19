@@ -278,6 +278,7 @@ test('discoverOffsets: native-elf classification returns native metadata without
       classifyNativeFormat: () => ({ format: 'native-elf' }),
       discoverEsmChunkedOffsets: esmSpy,
       discoverLegacyCjsOffsets: legacySpy,
+      patchInterp: () => ({ patchedSha256: 'c'.repeat(64), changedRanges: [], alreadyPatched: false }),
     });
     assert.equal(result.entry_format, 'native-elf');
     assert.equal(result.binary_sha256, crypto.createHash('sha256').update(fs.readFileSync(bin)).digest('hex'));
@@ -289,6 +290,52 @@ test('discoverOffsets: native-elf classification returns native metadata without
     }
     assert.equal(esmSpy.calls, 0);
     assert.equal(legacySpy.calls, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('discoverOffsets: native-elf patchInterp stub receives loader and a copy, and its sha becomes patched_sha256', () => {
+  const dir = makeTempDir('native-patch-stub-test-');
+  try {
+    const bin = writeSmallFile(dir, 'claude', Buffer.from('\x7fELF-fake-native-binary'));
+    const patchSpy = spyFn((copy, opts) => {
+      assert.notEqual(copy, bin);
+      assert.equal(path.dirname(path.dirname(copy)), dir);
+      assert.equal(opts.loader, '/data/data/com.termux/files/usr/glibc/lib/ld-linux-aarch64.so.1');
+      return { patchedSha256: 'd'.repeat(64), changedRanges: [], alreadyPatched: false };
+    });
+    const result = discoverOffsetsForNative(bin, dir, {
+      classifyNativeFormat: () => ({ format: 'native-elf' }),
+      discoverEsmChunkedOffsets: spyFn(() => { throw new Error('esm must not be called'); }),
+      discoverLegacyCjsOffsets: spyFn(() => { throw new Error('legacy must not be called'); }),
+      patchInterp: patchSpy,
+    });
+    assert.equal(patchSpy.calls, 1);
+    assert.equal(result.patched_sha256, 'd'.repeat(64));
+    assert.notEqual(result.patched_sha256, result.binary_sha256);
+    assert.deepEqual(fs.readdirSync(dir).filter((name) => name.startsWith('patched-')), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('discoverOffsets: native-elf patchInterp failure is wrapped, leaves no temp dir, and keeps the original binary', () => {
+  const dir = makeTempDir('native-patch-fail-test-');
+  try {
+    const original = Buffer.from('\x7fELF-fake-native-binary');
+    const bin = writeSmallFile(dir, 'claude', original);
+    assert.throws(
+      () => discoverOffsetsForNative(bin, dir, {
+        classifyNativeFormat: () => ({ format: 'native-elf' }),
+        discoverEsmChunkedOffsets: spyFn(() => { throw new Error('esm must not be called'); }),
+        discoverLegacyCjsOffsets: spyFn(() => { throw new Error('legacy must not be called'); }),
+        patchInterp: () => { throw new Error('boom'); },
+      }),
+      (error) => error instanceof Error && error.message.startsWith('patchInterp failed:') && error.message.includes('boom'),
+    );
+    assert.deepEqual(fs.readdirSync(dir).filter((name) => name.startsWith('patched-')), []);
+    assert.deepEqual(fs.readFileSync(bin), original);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -440,3 +487,30 @@ test('discoverOffsets (g): undefined classifier result skips the esm path and go
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// --- real native-elf binaries (gated by CC_REAL_ELF_DIR) ---
+const REAL_DIR = process.env.CC_REAL_ELF_DIR;
+const REAL_OPTS = REAL_DIR ? {} : { skip: 'CC_REAL_ELF_DIR is not set' };
+const REAL_NATIVE_CASES = [
+  { name: 'v2346/claude346.orig', rel: path.join('v2346', 'claude346.orig'), expected: 'f57c48102bbf4c14756dd0a9891d08aa15dde921aef90f95b756e0e5e154ff80' },
+  { name: 'claude.orig', rel: 'claude.orig', expected: '0b22ac377cf2453456afe13bc2ff1d1ab4f4e52577b1a88bbbc138612e4a42e0' },
+];
+
+for (const realCase of REAL_NATIVE_CASES) {
+  test(`discoverOffsets: real native-elf ${realCase.name} yields the expected patched_sha256`, REAL_OPTS, () => {
+    const bin = path.join(REAL_DIR, realCase.rel);
+    const dir = makeTempDir('native-real-test-');
+    try {
+      const before = sha256FileSync(bin);
+      const result = discoverOffsetsForNative(bin, dir);
+      assert.equal(result.entry_format, 'native-elf');
+      assert.equal(result.binary_sha256, before);
+      assert.equal(result.patched_sha256, realCase.expected);
+      assert.notEqual(result.patched_sha256, result.binary_sha256);
+      assert.equal(sha256FileSync(bin), before);
+      assert.deepEqual(fs.readdirSync(dir).filter((name) => name.startsWith('patched-')), []);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}

@@ -132,9 +132,16 @@ function main() {
     if (typeof offsets.interp_path !== 'string' || !offsets.interp_path.startsWith('/')) {
       throw new Error('add-candidate-metadata: native-elf offsets missing or invalid interp_path');
     }
+    if (typeof offsets.patched_sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(offsets.patched_sha256)) {
+      throw new Error('add-candidate-metadata: native-elf offsets missing or invalid patched_sha256');
+    }
+    if (offsets.patched_sha256 === offsets.binary_sha256) {
+      throw new Error('add-candidate-metadata: native-elf patched_sha256 must differ from binary_sha256');
+    }
     versionEntry.binary_sha256 = offsets.binary_sha256;
     versionEntry.binary_size = offsets.binary_size;
     versionEntry.interp_path = offsets.interp_path;
+    versionEntry.patched_sha256 = offsets.patched_sha256;
   } else {
     if (!(offsets.entry_js_offset > 0) || !(offsets.entry_end_offset > offsets.entry_js_offset)) {
       throw new Error('legacy-cjs offsets missing entry_js_offset/entry_end_offset');
