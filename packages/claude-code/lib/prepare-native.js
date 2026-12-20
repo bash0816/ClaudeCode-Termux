@@ -248,19 +248,34 @@ async function prepareNativeElf() {
     fs.renameSync(binPath, finalBin);
 
     // 8. Write the stamp last, via a temporary file and rename.
-    const finalStat = fs.statSync(finalBin);
-    const stamp = {
-      version,
-      binary_sha256: item.binary_sha256,
-      patched_sha256: patched.patchedSha256,
-      size: finalStat.size,
-      mtimeMs: finalStat.mtimeMs,
-      interp: DEFAULT_LOADER,
-      prepared_at: new Date().toISOString(),
-    };
-    const stampTmp = path.join(versionDir, 'stamp.json.tmp');
-    fs.writeFileSync(stampTmp, `${JSON.stringify(stamp, null, 2)}\n`);
-    fs.renameSync(stampTmp, stampPath);
+    const stampTmp = path.join(versionDir, `stamp.json.${process.pid}.tmp`);
+    try {
+      const finalStat = fs.statSync(finalBin);
+      const stamp = {
+        version,
+        binary_sha256: item.binary_sha256,
+        patched_sha256: patched.patchedSha256,
+        size: finalStat.size,
+        mtimeMs: finalStat.mtimeMs,
+        interp: DEFAULT_LOADER,
+        prepared_at: new Date().toISOString(),
+      };
+      fs.writeFileSync(stampTmp, `${JSON.stringify(stamp, null, 2)}\n`);
+      fs.renameSync(stampTmp, stampPath);
+    } catch (err) {
+      // If the stamp cannot be written, remove the just-installed binary so a failed preparation leaves no final file
+      try {
+        fs.rmSync(finalBin, { force: true });
+      } catch {
+        // best effort
+      }
+      try {
+        fs.rmSync(stampTmp, { force: true });
+      } catch {
+        // best effort
+      }
+      throw err;
+    }
   } finally {
     // 9. Always remove the temporary directory.
     fs.rmSync(tmp, { recursive: true, force: true });
