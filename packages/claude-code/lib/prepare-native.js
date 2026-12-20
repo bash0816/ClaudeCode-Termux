@@ -160,6 +160,12 @@ async function prepareNativeElf() {
       `${version} の native-elf 設定に patched_sha256 がありません。`,
     );
   }
+  if (!item.tarball_sha256 && !item.tarball_integrity) {
+    throw nativeElfError(
+      `native-elf item for ${version} has no tarball_sha256 or tarball_integrity`,
+      `${version} の native-elf 設定に tarball_sha256 または tarball_integrity がありません。`,
+    );
+  }
 
   const finalDir = path.join(versionDir, 'native-elf');
   const finalBin = path.join(finalDir, 'claude');
@@ -223,6 +229,13 @@ async function prepareNativeElf() {
     fs.mkdirSync(extractDir, { recursive: true });
     run('tar', ['-xzf', tgzPath, '-C', extractDir]);
     const binPath = path.join(extractDir, 'package', 'claude');
+    const st = fs.lstatSync(binPath);
+    if (st.isSymbolicLink() || !st.isFile()) {
+      throw nativeElfError(
+        'extracted package/claude is not a regular file',
+        '展開された package/claude が通常ファイルではありません',
+      );
+    }
 
     // 5. Validate the native-elf layout.
     await validateNativeElfFile(binPath, item);
