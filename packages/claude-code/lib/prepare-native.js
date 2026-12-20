@@ -227,7 +227,8 @@ async function prepareNativeElf() {
     verifyTarball(tgzPath, item, version);
     const extractDir = path.join(tmp, 'extract');
     fs.mkdirSync(extractDir, { recursive: true });
-    run('tar', ['-xzf', tgzPath, '-C', extractDir]);
+    // Extract only package/claude so no other archive member can be written.
+    run('tar', ['-xzf', tgzPath, '-C', extractDir, 'package/claude']);
     const binPath = path.join(extractDir, 'package', 'claude');
     const st = fs.lstatSync(binPath);
     if (st.isSymbolicLink() || !st.isFile()) {
@@ -259,6 +260,13 @@ async function prepareNativeElf() {
     fs.chmodSync(binPath, 0o755);
     fs.mkdirSync(finalDir, { recursive: true });
     fs.renameSync(binPath, finalBin);
+    let installed = null;
+    try {
+      const s = fs.statSync(finalBin);
+      installed = { ino: s.ino, size: s.size, mtimeMs: s.mtimeMs };
+    } catch {
+      // handled below
+    }
 
     // 8. Write the stamp last, via a temporary file and rename.
     const stampTmp = path.join(versionDir, `stamp.json.${process.pid}.tmp`);
@@ -277,10 +285,25 @@ async function prepareNativeElf() {
       fs.renameSync(stampTmp, stampPath);
     } catch (err) {
       // If the stamp cannot be written, remove the just-installed binary so a failed preparation leaves no final file
+      // Only remove the binary if it is still the one this process installed.
+      let current = null;
       try {
-        fs.rmSync(finalBin, { force: true });
+        current = fs.statSync(finalBin);
       } catch {
-        // best effort
+        current = null;
+      }
+      if (
+        current &&
+        (installed === null ||
+          (current.ino === installed.ino &&
+            current.size === installed.size &&
+            current.mtimeMs === installed.mtimeMs))
+      ) {
+        try {
+          fs.rmSync(finalBin, { force: true });
+        } catch {
+          // best effort
+        }
       }
       try {
         fs.rmSync(stampTmp, { force: true });
