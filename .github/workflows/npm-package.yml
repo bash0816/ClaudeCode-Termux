@@ -80,6 +80,8 @@ jobs:
           set -euo pipefail
           sh -n bin/claude
           sh -n lib/termux-run-claude-native.sh
+          sh -n lib/native-elf-deps.sh
+          bash -n lib/run-native-elf.sh
           node --check lib/prepare-native.js
           node --check lib/native-fetch.js
           node --check lib/check-updates.js
@@ -99,6 +101,8 @@ jobs:
           node --test lib/classify-native-format.test.js
           node --test lib/native-validators.test.js
           node --test lib/native-fetch.test.js
+          node --test lib/native-elf-args.test.js
+          node --test lib/native-elf-deps.test.js
           node --test lib/prepare-native.integration.test.js
 
       - name: Verify audited metadata
