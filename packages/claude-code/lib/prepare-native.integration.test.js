@@ -268,13 +268,15 @@ for (const [field, entry, expected] of WRONG_PACK_CASES) {
 const NATIVE_ELF_EN = 'This version requires a newer launcher that this package build does not include yet.';
 const NATIVE_ELF_JA = 'この版は、このパッケージのビルドにまだ含まれていない新しいランチャが必要です。';
 
-test('native-elf entry exits 1 before any cache write, npm pack or curl', () => {
+test('native-elf entry without patched_sha256 exits 1 before any cache write, npm pack or curl', () => {
   const c = makeCase({ curlMode: 'ok' });
   writeConfig(c, { ...HASHED, entry_format: 'native-elf' });
   const r = runPrep(c);
   assert.equal(r.status, 1);
   assert.equal(r.stdout, '');
-  assert.equal(r.stderr, `${NATIVE_ELF_EN}\n${NATIVE_ELF_JA}\n`);
+  assert.ok(r.stderr.includes('has no patched_sha256'), r.stderr);
+  assert.ok(r.stderr.includes('patched_sha256 がありません'), r.stderr);
+  assert.equal(r.stderr.includes(NATIVE_ELF_EN), false, r.stderr);
   assert.deepEqual(readLog(c), []);
   assert.equal(fs.existsSync(path.join(c.cache, 'versions')), false);
   assert.equal(fs.existsSync(c.sourceBin), false);
