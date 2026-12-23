@@ -302,7 +302,7 @@ test('esm-chunked passes the early check and reaches download', () => {
   assert.equal(curlCalls(readLog(c)).length, 1);
 });
 
-test('bin/claude native-elf entry exits 1 with both messages and does not run prepare-native', () => {
+test('bin/claude native-elf entry runs deps check and prepare-native, exits 1 when prepare-native fails', () => {
   const c = makeCase({ curlMode: 'ok' });
   writeConfig(c, { ...HASHED, entry_format: 'native-elf' });
   fs.mkdirSync(path.join(c.pkg, 'bin'), { recursive: true });
@@ -311,6 +311,7 @@ test('bin/claude native-elf entry exits 1 with both messages and does not run pr
     path.join(PKG_SRC, 'config', 'claude-termux-release-manifest.json'),
     path.join(c.pkg, 'config', 'claude-termux-release-manifest.json'),
   );
+  fs.writeFileSync(path.join(c.pkg, 'lib', 'native-elf-deps.sh'), 'exit 0\n');
   const marker = path.join(c.home, 'prepare-was-called');
   fs.writeFileSync(
     path.join(c.pkg, 'lib', 'prepare-native.js'),
@@ -330,9 +331,9 @@ test('bin/claude native-elf entry exits 1 with both messages and does not run pr
     timeout: 60000,
   });
   assert.equal(r.status, 1, r.stderr);
-  assert.ok(r.stderr.includes(NATIVE_ELF_EN), r.stderr);
-  assert.ok(r.stderr.includes(NATIVE_ELF_JA), r.stderr);
-  assert.equal(fs.existsSync(marker), false);
+  assert.equal(r.stderr.includes(NATIVE_ELF_EN), false, r.stderr);
+  assert.equal(r.stderr.includes(NATIVE_ELF_JA), false, r.stderr);
+  assert.equal(fs.existsSync(marker), true);
   assert.equal(fs.existsSync(path.join(c.cache, 'versions')), false);
 });
 
