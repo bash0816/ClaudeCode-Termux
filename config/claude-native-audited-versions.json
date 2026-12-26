@@ -3515,6 +3515,18 @@
       "binary_size": 327739136,
       "interp_path": "/data/data/com.termux/files/usr/glibc/lib/ld-linux-aarch64.so.1",
       "patched_sha256": "f57c48102bbf4c14756dd0a9891d08aa15dde921aef90f95b756e0e5e154ff80"
+    },
+    "2.1.352": {
+      "wrapper_spec": "@anthropic-ai/claude-code@2.1.352",
+      "native_spec": "@anthropic-ai/claude-code-linux-arm64@2.1.352",
+      "entry_format": "native-elf",
+      "tarball_integrity": "sha512-O81z5EDWzCrJ6dHF53qDSODrD3Y2wnX2LkNanvryS9e3kkXXYQHiX4kdUQEgDz5ajDT/+sL1XZSpiw7nBIt7EQ==",
+      "tarball_sha256": "34f415063aba3eb8e8289d446cb1ceac4dc07021a9c81ee54d3e8d488e900b31",
+      "status": "offset_discovered",
+      "binary_sha256": "c8cb45c2b0d99c8ff8c8d5c82bee3164a367da500de74635afb656278edf8588",
+      "binary_size": 343139912,
+      "interp_path": "/data/data/com.termux/files/usr/glibc/lib/ld-linux-aarch64.so.1",
+      "patched_sha256": "9983d6c8400a3fd314762177300e97060e56fad374f9e1f1efee84b731738c5f"
     }
   }
 }
