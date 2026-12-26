@@ -3510,7 +3510,7 @@
       "entry_format": "native-elf",
       "tarball_integrity": "sha512-iQs5/P0ZcPgI3pkT8wN3m1eQFGrIO9YotOAGJic7Zsx5YNJzMxi2oBroNsj1SJgcY7f2nyQeDj5T/qaYw+lYcA==",
       "tarball_sha256": "0cb3958f0d874cf075b17cad85ce272b6dae5b8c6a94035b86c7e3c3a69bbe62",
-      "status": "offset_discovered",
+      "status": "termux_verified",
       "binary_sha256": "da5e5a2b886c5d1322ceaeb7f187007f7fb43bed5420e570d8de7f136d2f9efb",
       "binary_size": 327739136,
       "interp_path": "/data/data/com.termux/files/usr/glibc/lib/ld-linux-aarch64.so.1",
