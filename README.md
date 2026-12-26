@@ -90,7 +90,7 @@ Only versions registered in the audited metadata can run.
 |---------|--------|
 | `2.1.346` | ✅ **Recommended / 推奨** — latest |
 | `2.1.337` | ✅ rollback version |
-| `2.1.332` | ✅ stable — `@stable` dist-tag |
+| `2.1.352` | ✅ stable — `@stable` dist-tag |
 <!-- SUPPORTED_VERSIONS_TABLE_END -->
 
 ### Fable 5 Model Fix / Fable 5 モデル選択肢修正
