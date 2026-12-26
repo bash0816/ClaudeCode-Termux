@@ -1,3 +1,22 @@
+## 2.1.358 — 2026-12-27 ✅ Current audited / 現在の監査済み版
+
+upstream claude-code 2.1.358 追従。Termux 実機検証済み（全テスト通過 / TUI 起動確認）。
+
+**Upstream highlights / 主な変更（upstream）**
+
+## What's changed
+
+- Windows: Improved auto mode to check an `rm` in Git Bash whose target isn't written out, such as `cd out && rm -rf *`, instead of asking or refusing
+
+```sh
+npm install -g @bash0816/claude-code@latest
+```
+
+```sh
+npm install -g @bash0816/claude-code@2.1.352
+```
+
+---
 ## 2.1.352 — 2026-12-26 ✅ Current audited / 現在の監査済み版
 
 upstream claude-code 2.1.352 追従。Termux 実機検証済み（全テスト通過 / TUI 起動確認）。
