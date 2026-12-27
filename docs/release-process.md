@@ -118,6 +118,7 @@ node scripts/update-release-manifest.js
 node scripts/update-readme-version-guidance.js
 node scripts/update-readme-from-doctor.js
 ```
+※ 4番目（update-readme-from-doctor.js）は release-finalize.yml が自動実行し、scripts/assert-readme-upstream.js で manifest との一致を検査する。手動実行は不要（実行しても冪等）。生成文言を変えるときは assert-readme-upstream.js の PREFIXES も更新すること。
 
 これで:
 - `audited-versions.json` の status が `termux_verified` に変わる
@@ -146,8 +147,9 @@ git push origin main
 
 `release-finalize.yml` が:
 1. README を更新（`update-readme-version-guidance.js`）
-2. RELEASES.md にスタブエントリを prepend
-3. `automation/docs-X.Y.Z-N` ブランチで PR を作成
+2. README の UPSTREAM ブロック（upstream の latest/stable と、この repo の audited 版）の更新（update-readme-from-doctor.js --strict）と、manifest との一致検査（assert-readme-upstream.js）
+3. RELEASES.md にスタブエントリを prepend
+4. `automation/docs-X.Y.Z-N` ブランチで PR を作成
 
 > ⚠️ `npm-publish` environment に手動承認が設定されている場合、retag ステップで承認が必要。
 
