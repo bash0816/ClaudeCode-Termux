@@ -88,6 +88,17 @@ jobs:
           node scripts/update-readme-version-guidance.js
           echo "README updated"
 
+      - name: Update README UPSTREAM block
+        run: |
+          set -eu
+          node scripts/update-readme-from-doctor.js --strict
+          echo "README UPSTREAM block updated"
+
+      - name: Assert README audited line matches manifest
+        run: |
+          set -eu
+          node scripts/assert-readme-upstream.js
+
       - name: Update RELEASES.md
         env:
           GH_TOKEN: ${{ github.token }}
